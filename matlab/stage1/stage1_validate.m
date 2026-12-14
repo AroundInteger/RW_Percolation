@@ -42,7 +42,7 @@ fail = {};
 %% 1) kappa = 0 — site-resolved torus-wrap thresholds (full growth to cover void loss)
 occ_pc = nan(n_seed, 1);
 void_pc = nan(n_seed, 1);
-p_cov = stage1_p_max_for_grid([0.72; 0.99], L);
+p_cov = stage1_build_p_cap(stage1_p_max_for_grid([0.72; 0.99], L));
 for si = 1:n_seed
     seed = 100 * si;
     pkg = kappa_lattice_pbc(L, 0, seed, p_cov);
@@ -93,45 +93,56 @@ else
     L_k99 = L;
 end
 
-p_max_k99 = stage1_p_max_for_grid([p_coarse; p_fine], L_k99);
-max_flag_mismatch = 0;
+p_req_k99 = stage1_p_max_for_grid([p_coarse; p_fine], L_k99);
+grid_bad = 0;
 for si = 1:n_seed_grid
     seed = 200 + si;
-    pkg = kappa_lattice_pbc(L_k99, kappa_hi, seed, p_max_k99);
+    pkg = kappa_lattice_pbc(L_k99, kappa_hi, seed, p_req_k99);
+    ref = threshold_wrap_by_sites(pkg, 'void', 'down');
     Mc = metrics_on_p_grid(pkg, p_coarse, false);
     Mf = metrics_on_p_grid(pkg, p_fine, false);
+    [bad_c, ~] = metrics_wrap_self_check(pkg, p_coarse, Mc, 'void');
+    [bad_f, ~] = metrics_wrap_self_check(pkg, p_fine, Mf, 'void');
+    [bad_x, ~] = assert_equal_n_wrap_agree(pkg, p_coarse, Mc, p_fine, Mf, 'void');
     pc_c = threshold_from_nested(Mc.p, Mc.void_wrap, 'down');
     pc_f = threshold_from_nested(Mf.p, Mf.void_wrap, 'down');
-    fprintf('kappa=0.99 seed %d  void p_c'' coarse grid=%.4f  fine grid=%.4f  (flag mismatches ', ...
-        seed, pc_c, pc_f);
-    nc = round(Mc.p * L_k99^3);
-    nf = round(Mf.p * L_k99^3);
-    mism = 0;
-    for j = 1:numel(p_coarse)
-        ix = find(nf == nc(j), 1, 'first');
-        if isempty(ix) || Mc.void_wrap(j) ~= Mf.void_wrap(ix)
-            mism = mism + 1;
-        end
+    fprintf('kappa=0.99 seed %d  site-resolved p''=%.4f (n=%d)  coarse=%.4f  fine=%.4f  ', ...
+        seed, ref.p, ref.n, pc_c, pc_f);
+    fprintf('wrap self-check bad=%d/%d/%d\n', bad_c, bad_f, bad_x);
+    grid_bad = grid_bad + bad_c + bad_f + bad_x;
+    if ~ref.found
+        fail{end+1} = sprintf('kappa=0.99 seed %d: site-resolved void threshold not found', seed); %#ok<AGROW>
     end
-    max_flag_mismatch = max_flag_mismatch + mism;
-    fprintf('%d)\n', mism);
 end
-fprintf('kappa=0.99 total flag mismatches = %d (must be 0)\n', max_flag_mismatch);
-if max_flag_mismatch > 0
-    fail{end+1} = 'kappa=0.99 void_wrap flags depend on p-grid spacing'; %#ok<AGROW>
+fprintf('kappa=0.99 total wrap consistency errors = %d (must be 0)\n', grid_bad);
+if grid_bad > 0
+    fail{end+1} = 'kappa=0.99 void_wrap inconsistent with site-count prefixes (see self-check)'; %#ok<AGROW>
 end
 
-%% 3) Translation invariance (void wrap + open cluster-size multiset)
-pkg = kappa_lattice_pbc(L, 0.6, 303, stage1_p_max_for_grid(0.75, L));
+% p_max-independent prefix (same seed, different requested p_max)
+pkg_lo = kappa_lattice_pbc(L_k99, kappa_hi, 9991, 0.92);
+pkg_hi = kappa_lattice_pbc(L_k99, kappa_hi, 9991, stage1_build_p_cap(0.92));
+n_pre = min(pkg_sites_built(pkg_lo), round(0.88 * L_k99^3));
+if ~isequal(pkg_lo.add_idx(1:n_pre), pkg_hi.add_idx(1:n_pre))
+    fail{end+1} = 'add_idx prefix depends on requested p_max (RNG must be fixed to p_cap)'; %#ok<AGROW>
+else
+    fprintf('kappa=0.99 p_max-independence: add_idx prefix matches for n<=%d.\n', n_pre);
+end
+
+%% 3) Translation invariance (torus void wrap + periodic 6N cluster sizes)
+pkg = kappa_lattice_pbc(L, 0.6, 303, stage1_build_p_cap(0.75));
 L3 = pkg.L3;
 N = pkg_sites_built(pkg);
 topo = nbr6_pbc_build(pkg.L);
 tvoid = threshold_wrap_by_sites(pkg, 'void', 'down');
 if tvoid.found
     n_loss = tvoid.n;
-    test_ns = unique(max(1, min(N, [n_loss - 1, n_loss, ...
-        round(0.5 * (n_loss + min(N, n_loss + round(0.05 * L3)))), ...
-        min(N, n_loss + round(0.05 * L3))])));
+    n_wrap_side = max(1, n_loss - 1);
+    n_half = max(1, floor(n_loss / 2));
+    test_ns = unique(max(1, min(N, [n_wrap_side, n_half, n_loss, ...
+        min(N, n_loss + round(0.04 * L3))])));
+    fprintf('Translation: void still wraps at n=%d (w=%d); loss at n=%d\n', ...
+        n_wrap_side, wrap_at_n(pkg, n_wrap_side, 'void', topo), n_loss);
 else
     test_ns = unique(max(1, min(N, [round(0.55 * L3), round(0.65 * L3), round(0.72 * L3)])));
     fprintf('Translation: void-loss crossing not found — using fixed n fractions.\n');
@@ -142,15 +153,15 @@ for n_test = test_ns(:)'
     lat = lattice_occ_at_n(pkg, n_test);
     void = ~lat;
     w0 = torus_wraps_6(void, topo);
-    sz0 = void_component_sizes_open(void);
+    sz0 = component_sizes_periodic(void, topo);
     shift = [randi(L), randi(L), randi(L)];
     lat2 = circshift(lat, shift);
     void2 = ~lat2;
     w1 = torus_wraps_6(void2, topo);
-    sz1 = void_component_sizes_open(void2);
+    sz1 = component_sizes_periodic(void2, topo);
     if w0 ~= w1 || ~isequal(sz0, sz1)
         trans_ok = false;
-        fprintf('Translation fail at n=%d (p=%.4f): wrap %d vs %d, sizes match=%d\n', ...
+        fprintf('Translation fail at n=%d (p=%.4f): wrap %d vs %d, periodic sizes match=%d\n', ...
             n_test, n_test / L3, w0, w1, isequal(sz0, sz1));
     end
 end

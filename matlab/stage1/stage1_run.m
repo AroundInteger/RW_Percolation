@@ -87,7 +87,7 @@ for kappa = KAPPA_LIST
     win = pick_win(kappa, WIN_GEOM);
     [p_all, ~] = stage1_p_grid(win(1), win(2), DP_FINE, DP_COARSE);
     for L = L_LIST
-        p_max = min(0.995, stage1_p_max_for_grid(p_all, L));
+        p_max = stage1_build_p_cap(stage1_p_max_for_grid(p_all, L));
         for si = 1:N_SEED_GEOM
             seed = 100 * si + round(kappa * 1000);
             pkg = kappa_lattice_pbc(L, kappa, seed, p_max);
@@ -110,7 +110,7 @@ for kappa = KAPPA_LIST
     win = pick_win(kappa, WIN_GEOM);
     [p_all, is_meas] = stage1_p_grid(win(1), win(2), DP_FINE, DP_COARSE);
     p_meas = p_all(is_meas);
-    p_max = min(0.995, stage1_p_max_for_grid(p_all, L_CONV));
+    p_max = stage1_build_p_cap(stage1_p_max_for_grid(p_all, L_CONV));
     L = L_CONV;
 
     for si = 1:N_SEED_WALK
