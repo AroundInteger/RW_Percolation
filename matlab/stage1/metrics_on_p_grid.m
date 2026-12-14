@@ -1,5 +1,6 @@
 function T = metrics_on_p_grid(pkg, p_grid, do_span)
 %METRICS_ON_P_GRID  Spanning metrics on a p grid (incremental prefix sweep).
+
 if nargin < 3
     do_span = false;
 end
@@ -7,6 +8,22 @@ end
 p_grid = p_grid(:);
 n = numel(p_grid);
 n_target = min(pkg.L3, max(0, round(p_grid * pkg.L3)));
+n_built = pkg_sites_built(pkg);
+
+if isempty(p_grid)
+    T = struct('p', [], 'p_occ', [], 'occ_wrap', [], 'void_wrap', [], ...
+        'occ_span_z', [], 'void_span_z', []);
+    return;
+end
+
+n_max_req = max(n_target);
+if n_max_req > n_built
+    p_req = n_max_req / pkg.L3;
+    error('metrics_on_p_grid:InsufficientPmax', ...
+        ['Lattice has %d sites (effective p_max %.6f) but p_grid needs %d sites (p=%.6f). ', ...
+         'Rebuild with kappa_lattice_pbc(..., p_max >= %.6f).'], ...
+        n_built, n_built / pkg.L3, n_max_req, p_req, stage1_p_max_for_grid(p_grid, pkg.L));
+end
 
 L = pkg.L;
 topo = nbr6_pbc_build(L);

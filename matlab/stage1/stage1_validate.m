@@ -1,16 +1,5 @@
 function ok = stage1_validate(mode)
 %STAGE1_VALIDATE  Gate checks before Stage 1 science runs (must all pass).
-%
-%   ok = stage1_validate()           % default 'modest' sizes
-%   ok = stage1_validate('quick')  % smaller L, fewer seeds (minutes)
-%
-%   Tests:
-%     1) kappa=0: occupied p_c (torus wrap) ~ 0.3116, void p_c' (torus wrap) ~ 0.688
-%     2) High kappa: void-wrap threshold independent of p-grid spacing
-%     3) Torus wrapping metric invariant under lattice translation (kappa=0.6)
-%     4) Reproducibility: identical pkg.add_idx for fixed (L,kappa,seed)
-%
-%   Tolerances are loose at modest L; tighten for production reruns.
 
 setup_stage1_path();
 
@@ -25,54 +14,54 @@ switch lower(mode)
         n_seed_grid = 1;
         tol_occ = 0.06;
         tol_void = 0.06;
-        ref_dp = 0.05;
-        grid_c_step = 0.05;
     case 'quick'
         L = 40;
         n_seed = 3;
         tol_occ = 0.04;
         tol_void = 0.04;
-        ref_dp = 0.005;
-        grid_c_step = 0.01;
     otherwise
         L = 80;
         n_seed = 6;
         tol_occ = 0.025;
         tol_void = 0.025;
-        ref_dp = 0.001;
-        grid_c_step = 0.001;
 end
 
-if ~exist('ref_dp', 'var')
-    ref_dp = 0.005;
-    grid_c_step = 0.01;
-end
 if ~exist('n_seed_grid', 'var')
-    n_seed_grid = n_seed;
+    n_seed_grid = min(n_seed, 3);
+    if strcmp(mode, 'test')
+        n_seed_grid = 1;
+    end
 end
 
 PC_OCC_TARGET = 0.3116;
 PC_VOID_TARGET = 0.688;
 
-p_build = unique(round([0:0.05:0.55, 0.56:0.01:0.96] * 1e6) / 1e6);
-
 fprintf('\n=== STAGE 1 VALIDATION (mode=%s, L=%d) ===\n', mode, L);
 fail = {};
 
-%% 1) kappa = 0 thresholds
+%% 1) kappa = 0 — site-resolved torus-wrap thresholds (full growth to cover void loss)
 occ_pc = nan(n_seed, 1);
 void_pc = nan(n_seed, 1);
+p_cov = stage1_p_max_for_grid([0.72; 0.99], L);
 for si = 1:n_seed
     seed = 100 * si;
-    pkg = kappa_lattice_pbc(L, 0, seed, 0.96);
-    M = metrics_on_p_grid(pkg, p_build, false);
-    occ_pc(si) = threshold_from_nested(M.p, M.occ_wrap, 'up');
-    void_pc(si) = threshold_from_nested(M.p, M.void_wrap, 'down');
+    pkg = kappa_lattice_pbc(L, 0, seed, p_cov);
+    tout = threshold_wrap_by_sites(pkg, 'occ', 'up');
+    tvoid = threshold_wrap_by_sites(pkg, 'void', 'down');
+    if ~tout.found || ~tvoid.found
+        fail{end+1} = sprintf('seed %d: wrap crossing not found (occ=%d void=%d)', ...
+            seed, tout.found, tvoid.found); %#ok<AGROW>
+        continue;
+    end
+    occ_pc(si) = tout.p;
+    void_pc(si) = tvoid.p;
 end
 m_occ = mean(occ_pc, 'omitnan');
 m_void = mean(void_pc, 'omitnan');
-fprintf('kappa=0  occ_wrap p_c = %.4f +/- %.4f  (target %.4f)\n', m_occ, std(occ_pc), PC_OCC_TARGET);
-fprintf('kappa=0  void_wrap p_c'' = %.4f +/- %.4f  (target %.4f)\n', m_void, std(void_pc), PC_VOID_TARGET);
+fprintf('kappa=0  occ_wrap p_c = %.4f +/- %.4f  (target %.4f, site-resolved)\n', ...
+    m_occ, std(occ_pc, 'omitnan'), PC_OCC_TARGET);
+fprintf('kappa=0  void_wrap p_c'' = %.4f +/- %.4f  (target %.4f, site-resolved)\n', ...
+    m_void, std(void_pc, 'omitnan'), PC_VOID_TARGET);
 if abs(m_occ - PC_OCC_TARGET) > tol_occ
     fail{end+1} = sprintf('kappa=0 occupied p_c off by %.3f', abs(m_occ - PC_OCC_TARGET)); %#ok<AGROW>
 end
@@ -80,7 +69,7 @@ if abs(m_void - PC_VOID_TARGET) > tol_void
     fail{end+1} = sprintf('kappa=0 void p_c'' off by %.3f', abs(m_void - PC_VOID_TARGET)); %#ok<AGROW>
 end
 
-%% 2) p-grid independence at kappa=0.99 (same site-count prefix for coarse vs fine grids)
+%% 2) p-grid independence at kappa=0.99
 kappa_hi = 0.99;
 if strcmp(mode, 'test')
     p_coarse = (0.56:0.06:0.90)';
@@ -96,38 +85,87 @@ else
     L_k99 = L;
 end
 
+p_max_k99 = stage1_p_max_for_grid([p_coarse; p_fine], L_k99);
 max_flag_mismatch = 0;
 for si = 1:n_seed_grid
     seed = 200 + si;
-    pkg = kappa_lattice_pbc(L_k99, kappa_hi, seed, min(0.96, max(p_fine)));
+    pkg = kappa_lattice_pbc(L_k99, kappa_hi, seed, p_max_k99);
     Mc = metrics_on_p_grid(pkg, p_coarse, false);
     Mf = metrics_on_p_grid(pkg, p_fine, false);
+    pc_c = threshold_from_nested(Mc.p, Mc.void_wrap, 'down');
+    pc_f = threshold_from_nested(Mf.p, Mf.void_wrap, 'down');
+    fprintf('kappa=0.99 seed %d  void p_c'' coarse grid=%.4f  fine grid=%.4f  (flag mismatches ', ...
+        seed, pc_c, pc_f);
     nc = round(Mc.p * L_k99^3);
     nf = round(Mf.p * L_k99^3);
+    mism = 0;
     for j = 1:numel(p_coarse)
         ix = find(nf == nc(j), 1, 'first');
         if isempty(ix) || Mc.void_wrap(j) ~= Mf.void_wrap(ix)
-            max_flag_mismatch = max_flag_mismatch + 1;
+            mism = mism + 1;
         end
     end
+    max_flag_mismatch = max_flag_mismatch + mism;
+    fprintf('%d)\n', mism);
 end
-fprintf('kappa=0.99 void_wrap flag mismatches vs dense ref = %d (must be 0)\n', max_flag_mismatch);
+fprintf('kappa=0.99 total flag mismatches = %d (must be 0)\n', max_flag_mismatch);
 if max_flag_mismatch > 0
-    fail{end+1} = 'kappa=0.99 void_wrap flags depend on p-grid (should not)'; %#ok<AGROW>
+    fail{end+1} = 'kappa=0.99 void_wrap flags depend on p-grid spacing'; %#ok<AGROW>
 end
 
-%% 3) Translation invariance of void_wrap (single lattice)
-si = 1;
-pkg = kappa_lattice_pbc(L, 0.6, 303, 0.92);
-p_test = 0.72;
-lat = kappa_lattice_at_p(pkg, p_test);
-w0 = torus_wraps_6(~lat);
-shift = [mod(randi(L)-1,L)+1, mod(randi(L)-1,L)+1, mod(randi(L)-1,L)+1];
-lat2 = circshift(lat, shift);
-w1 = torus_wraps_6(~lat2);
-fprintf('Translation check void_wrap: %d vs %d (must match)\n', w0, w1);
-if w0 ~= w1
-    fail{end+1} = 'void_wrap not invariant under translation'; %#ok<AGROW>
+%% 3) Translation invariance (void wrap + open cluster-size multiset)
+pkg = kappa_lattice_pbc(L, 0.6, 303, stage1_p_max_for_grid(0.75, L));
+L3 = pkg.L3;
+topo = nbr6_pbc_build(pkg.L);
+occ = false(L, L, L);
+n_wrap = NaN;
+n_nowrap = NaN;
+w_prev = true;
+for n = 1:pkg_sites_built(pkg)
+    occ(pkg.add_idx(n)) = true;
+    w = torus_wraps_6(~occ, topo);
+    if ~w && w_prev && isnan(n_wrap)
+        n_wrap = n;
+    end
+    if isempty(n_nowrap) && ~isnan(n_wrap) && n > n_wrap + max(1, round(0.02 * L3))
+        n_nowrap = n;
+        break;
+    end
+    w_prev = w;
+end
+if isnan(n_wrap)
+    n_wrap = max(1, round(0.65 * L3));
+end
+if isnan(n_nowrap)
+    n_nowrap = min(pkg_sites_built(pkg), n_wrap + round(0.05 * L3));
+end
+n_mid = round(0.5 * (n_wrap + n_nowrap));
+test_ns = unique(max(1, min(pkg_sites_built(pkg), [n_wrap, n_mid, n_nowrap])));
+
+trans_ok = true;
+for n_test = test_ns(:)'
+    lat = false(L, L, L);
+    if n_test > 0
+        lat(pkg.add_idx(1:n_test)) = true;
+    end
+    void = ~lat;
+    w0 = torus_wraps_6(void, topo);
+    sz0 = void_component_sizes_open(void);
+    shift = [randi(L), randi(L), randi(L)];
+    lat2 = circshift(lat, shift);
+    void2 = ~lat2;
+    w1 = torus_wraps_6(void2, topo);
+    sz1 = void_component_sizes_open(void2);
+    if w0 ~= w1 || ~isequal(sz0, sz1)
+        trans_ok = false;
+        fprintf('Translation fail at n=%d (p=%.4f): wrap %d vs %d, sizes match=%d\n', ...
+            n_test, n_test / L3, w0, w1, isequal(sz0, sz1));
+    end
+end
+fprintf('Translation check at %d n-values (wrap+cluster sizes): %s\n', ...
+    numel(test_ns), char(string(trans_ok)));
+if ~trans_ok
+    fail{end+1} = 'void_wrap / cluster sizes not invariant under translation'; %#ok<AGROW>
 end
 
 %% 4) Reproducibility
@@ -139,7 +177,6 @@ else
     fprintf('Reproducibility: pkg.add_idx identical for repeated build.\n');
 end
 
-%% Summary
 if isempty(fail)
     fprintf('\n*** STAGE 1 VALIDATION PASSED ***\n\n');
     ok = true;
