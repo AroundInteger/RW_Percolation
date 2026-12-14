@@ -30,6 +30,7 @@ Work in `paper_drafts/`. That folder is the manuscript: the letter, the suppleme
 RW_Percolation/
 ├── paper_drafts/            # The paper. This is the folder to use.
 ├── matlab/                  # Production scripts, including the finite-size study
+│   └── stage1/              # Corrected Stage 1 pipeline (see matlab/stage1/README.md)
 ├── ensemble_simulations/    # Ensemble random-walk output
 ├── lattices_L100_seq/       # Lattice realisations
 ├── archive/legacy_pre_fss/  # Everything else: old drafts, old projects, analysis dumps

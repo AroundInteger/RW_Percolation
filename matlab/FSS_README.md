@@ -1,5 +1,10 @@
 # Finite-Size Scaling (FSS) study — run guide
 
+> **Stage 1 (corrected pipeline):** for reviewer-response reruns with periodic κ growth,
+> shared lattice objects, and walk-length convergence (not `LW ∝ L²`), use
+> [`stage1/README.md`](stage1/README.md). Legacy scripts below are unchanged and
+> produced the current paper numbers.
+
 Two scripts, dropped in `matlab/` alongside the existing model functions they reuse
 (`generate_kappa_mixed_lattice.m`, `generate_templated_growth_3d_logical.m`, `RW3D_P_SP.m`):
 
