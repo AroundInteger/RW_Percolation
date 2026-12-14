@@ -1,1 +1,4 @@
 octave-workspace
+output/lattice_registry.csv
+output/registry_pkgs/
+output/geom_fss_*.csv
