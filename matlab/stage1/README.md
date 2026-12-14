@@ -19,7 +19,7 @@ This folder is a **self-contained** MATLAB path for reviewer-response reruns. It
 
 Occupied-phase **`p_c`**: upward crossing of `occ_wrap`. Void gel point **`p_c′`**: downward crossing of `void_wrap` (void loses torus wrap as occupation increases).
 
-## Run order (author laptop, MATLAB + `parpool` ≈ 16 workers)
+## Run order (MATLAB + `parpool` ≈ 16 workers)
 
 ```matlab
 cd('matlab/stage1');   % or full path to this folder
@@ -36,6 +36,17 @@ Analysis (no MATLAB required):
 ```bash
 python3 matlab/stage1/analyze_stage1.py --dir matlab/stage1/output
 ```
+
+### VM timings (GNU Octave, single core, Dec 2025)
+
+| Step | Mode | Wall time (Octave) | ~MATLAB laptop (×5–15 faster, indicative) |
+| --- | --- | --- | --- |
+| `stage1_validate` | `test` (L=24) | 95 s | 10–20 s |
+| `stage1_validate` | `quick` (L=40) | 400 s | 30–80 s |
+| `stage1_run` | `test` | 125 s | 15–40 s |
+| `stage1_run` | `quick` | (see PR; geom+walk) | ~30–90 min target with 16 workers |
+
+Octave is not representative of MATLAB `parfor` throughput; use it for logic checks only.
 
 ### Expected wall times (`stage1_run`, 16 workers, order-of-magnitude)
 

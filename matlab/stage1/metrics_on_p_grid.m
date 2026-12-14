@@ -1,23 +1,57 @@
-function T = metrics_on_p_grid(pkg, p_grid)
-%METRICS_ON_P_GRID  Occupied/void spanning metrics at each p on a grid (nested prefix).
+function T = metrics_on_p_grid(pkg, p_grid, do_span)
+%METRICS_ON_P_GRID  Spanning metrics on a p grid (incremental prefix sweep).
+if nargin < 3
+    do_span = false;
+end
 
 p_grid = p_grid(:);
 n = numel(p_grid);
+n_target = min(pkg.L3, max(0, round(p_grid * pkg.L3)));
+
+L = pkg.L;
+topo = nbr6_pbc_build(L);
+occ = false(L, L, L);
+
+[n_work, order] = sort(n_target);
 occ_wrap = false(n, 1);
 void_wrap = false(n, 1);
 occ_span_z = false(n, 1);
 void_span_z = false(n, 1);
 p_occ = zeros(n, 1);
 
-for j = 1:n
-    m = percolation_metrics_at_p(pkg, p_grid(j));
-    occ_wrap(j) = m.occ_wrap;
-    void_wrap(j) = m.void_wrap;
-    occ_span_z(j) = m.occ_span_z;
-    void_span_z(j) = m.void_span_z;
-    p_occ(j) = m.p_occ;
+cursor = 0;
+last_nu = -1;
+ow = false;
+vw = false;
+os = false;
+vs = false;
+
+for k = 1:n
+    nu = n_work(k);
+    if nu ~= last_nu
+        if nu > cursor
+            if nu > 0
+                occ(pkg.add_idx(cursor + 1:nu)) = true;
+            end
+            cursor = nu;
+        end
+        vo = occ;
+        ow = torus_wraps_6(vo, topo);
+        vw = torus_wraps_6(~vo, topo);
+        if do_span
+            os = span_face_open_6(vo, 3);
+            vs = span_face_open_6(~vo, 3);
+        end
+        last_nu = nu;
+    end
+    j = order(k);
+    occ_wrap(j) = ow;
+    void_wrap(j) = vw;
+    occ_span_z(j) = os;
+    void_span_z(j) = vs;
+    p_occ(j) = cursor / pkg.L3;
 end
 
-T = table(p_grid, p_occ, occ_wrap, void_wrap, occ_span_z, void_span_z, ...
-    'VariableNames', {'p', 'p_occ', 'occ_wrap', 'void_wrap', 'occ_span_z', 'void_span_z'});
+T = struct('p', p_grid, 'p_occ', p_occ, 'occ_wrap', occ_wrap, ...
+    'void_wrap', void_wrap, 'occ_span_z', occ_span_z, 'void_span_z', void_span_z);
 end

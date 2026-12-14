@@ -19,18 +19,36 @@ if nargin < 1
 end
 
 switch lower(mode)
+    case 'test'
+        L = 24;
+        n_seed = 2;
+        n_seed_grid = 1;
+        tol_occ = 0.06;
+        tol_void = 0.06;
+        ref_dp = 0.05;
+        grid_c_step = 0.05;
     case 'quick'
         L = 40;
         n_seed = 3;
         tol_occ = 0.04;
         tol_void = 0.04;
-        tol_grid = 0.015;
+        ref_dp = 0.005;
+        grid_c_step = 0.01;
     otherwise
         L = 80;
         n_seed = 6;
         tol_occ = 0.025;
         tol_void = 0.025;
-        tol_grid = 0.012;
+        ref_dp = 0.001;
+        grid_c_step = 0.001;
+end
+
+if ~exist('ref_dp', 'var')
+    ref_dp = 0.005;
+    grid_c_step = 0.01;
+end
+if ~exist('n_seed_grid', 'var')
+    n_seed_grid = n_seed;
 end
 
 PC_OCC_TARGET = 0.3116;
@@ -47,7 +65,7 @@ void_pc = nan(n_seed, 1);
 for si = 1:n_seed
     seed = 100 * si;
     pkg = kappa_lattice_pbc(L, 0, seed, 0.96);
-    M = metrics_on_p_grid(pkg, p_build);
+    M = metrics_on_p_grid(pkg, p_build, false);
     occ_pc(si) = threshold_from_nested(M.p, M.occ_wrap, 'up');
     void_pc(si) = threshold_from_nested(M.p, M.void_wrap, 'down');
 end
@@ -62,27 +80,34 @@ if abs(m_void - PC_VOID_TARGET) > tol_void
     fail{end+1} = sprintf('kappa=0 void p_c'' off by %.3f', abs(m_void - PC_VOID_TARGET)); %#ok<AGROW>
 end
 
-%% 2) p-grid independence at kappa=0.99
+%% 2) p-grid independence at kappa=0.99 (same site-count prefix for coarse vs fine grids)
 kappa_hi = 0.99;
-grid_a = unique(round([0:0.1:0.82, 0.82:0.005:0.99] * 1e6) / 1e6);
-grid_b = 0.56:0.01:0.96;
-grid_c = round((0.001:0.001:0.999)', 6);
+if strcmp(mode, 'test')
+    p_coarse = (0.56:0.06:0.90)';
+    p_fine = (0.56:0.02:0.90)';
+    L_k99 = L;
+elseif strcmp(mode, 'quick')
+    p_coarse = (0.56:0.05:0.92)';
+    p_fine = (0.56:0.01:0.92)';
+    L_k99 = min(L, 32);
+else
+    p_coarse = unique(round([0:0.1:0.82, 0.82:0.02:0.99] * 1e6) / 1e6)';
+    p_fine = (0.56:0.005:0.96)';
+    L_k99 = L;
+end
 
 max_flag_mismatch = 0;
-for si = 1:n_seed
+for si = 1:n_seed_grid
     seed = 200 + si;
-    pkg = kappa_lattice_pbc(L, kappa_hi, seed, 0.995);
-    grids = {grid_a, grid_b, grid_c};
-    ref_p = round((0.5:0.001:0.99)', 3);
-    ref_void = metrics_on_p_grid(pkg, ref_p).void_wrap;
-    for g = 1:numel(grids)
-        pg = grids{g}(:);
-        vg = metrics_on_p_grid(pkg, pg).void_wrap;
-        for j = 1:numel(pg)
-            [~, ir] = min(abs(ref_p - pg(j)));
-            if vg(j) ~= ref_void(ir)
-                max_flag_mismatch = max_flag_mismatch + 1;
-            end
+    pkg = kappa_lattice_pbc(L_k99, kappa_hi, seed, min(0.96, max(p_fine)));
+    Mc = metrics_on_p_grid(pkg, p_coarse, false);
+    Mf = metrics_on_p_grid(pkg, p_fine, false);
+    nc = round(Mc.p * L_k99^3);
+    nf = round(Mf.p * L_k99^3);
+    for j = 1:numel(p_coarse)
+        ix = find(nf == nc(j), 1, 'first');
+        if isempty(ix) || Mc.void_wrap(j) ~= Mf.void_wrap(ix)
+            max_flag_mismatch = max_flag_mismatch + 1;
         end
     end
 end

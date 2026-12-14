@@ -27,6 +27,15 @@ if ~exist(out_dir, 'dir')
 end
 
 switch lower(MODE)
+    case 'test'
+        KAPPA_LIST = [0, 1.0];
+        L_LIST = [24];
+        L_CONV = 24;
+        LW_LIST = [800, 2000];
+        NW = 40;
+        N_SEED_GEOM = 2;
+        N_SEED_WALK = 1;
+        DP_FINE = 0.02;
     case 'quick'
         KAPPA_LIST = [0, 0.6];
         L_LIST = [40, 60];
@@ -54,18 +63,23 @@ T_SIM = round(max(LW_LIST) / 10);  % one long walk; alphas read from prefixes
 WIN_GEOM = struct('k0', [0.55, 0.78], 'k06', [0.60, 0.82], ...
     'k095', [0.75, 0.96], 'k1', [0.85, 0.995]);
 
-if isempty(gcp('nocreate'))
-    try
-        parpool('local');
-    catch ME
-        fprintf('Warning: no parpool (%s)\n', ME.message);
+if ~stage1_is_octave()
+    if isempty(gcp('nocreate'))
+        try
+            parpool('local');
+        catch ME
+            fprintf('Warning: no parpool (%s)\n', ME.message);
+        end
     end
 end
 
 fprintf('\n=== STAGE 1 RUN (mode=%s) ===\n', MODE);
 fprintf('Output: %s\n', out_dir);
 
-geom_rows = {};
+do_span_geom = ~ismember(lower(MODE), {'quick', 'test'});
+
+geom_rows = struct('kappa', {}, 'L', {}, 'seed', {}, 'pc_occ_wrap', {}, ...
+    'pc_void_wrap', {}, 'pc_occ_span_z', {}, 'pc_void_span_z', {});
 walk_rows = {};
 
 %% Geometric FSS arm (same pkg for occ + void thresholds)
@@ -78,21 +92,19 @@ for kappa = KAPPA_LIST
         for si = 1:N_SEED_GEOM
             seed = 100 * si + round(kappa * 1000);
             pkg = kappa_lattice_pbc(L, kappa, seed, p_max);
-            M = metrics_on_p_grid(pkg, p_all);
-            geom_rows{end+1} = {kappa, L, seed, ...
-                threshold_from_nested(M.p, M.occ_wrap, 'up'), ...
-                threshold_from_nested(M.p, M.void_wrap, 'down'), ...
-                threshold_from_nested(M.p, M.occ_span_z, 'up'), ...
-                threshold_from_nested(M.p, M.void_span_z, 'down')}; %#ok<AGROW>
+            M = metrics_on_p_grid(pkg, p_all, do_span_geom);
+            geom_rows(end+1) = struct( ... %#ok<AGROW>
+                'kappa', kappa, 'L', L, 'seed', seed, ...
+                'pc_occ_wrap', threshold_from_nested(M.p, M.occ_wrap, 'up'), ...
+                'pc_void_wrap', threshold_from_nested(M.p, M.void_wrap, 'down'), ...
+                'pc_occ_span_z', threshold_from_nested(M.p, M.occ_span_z, 'up'), ...
+                'pc_void_span_z', threshold_from_nested(M.p, M.void_span_z, 'down'));
         end
         fprintf('Geom kappa=%.2f L=%d  (%d seeds)\n', kappa, L, N_SEED_GEOM);
     end
 end
 
-geom_tbl = cell2table(vertcat(geom_rows{:}), ...
-    'VariableNames', {'kappa', 'L', 'seed', 'pc_occ_wrap', 'pc_void_wrap', ...
-    'pc_occ_span_z', 'pc_void_span_z'});
-writetable(geom_tbl, fullfile(out_dir, 'geom_thresholds.csv'));
+stage1_write_table(geom_rows, fullfile(out_dir, 'geom_thresholds.csv'));
 
 %% Walk convergence arm (fixed L_CONV, decoupled LW)
 for kappa = KAPPA_LIST
@@ -136,8 +148,7 @@ for kappa = KAPPA_LIST
 end
 
 if ~isempty(walk_rows)
-    walk_tbl = struct2table([walk_rows{:}]);
-    writetable(walk_tbl, fullfile(out_dir, 'walk_alpha.csv'));
+    stage1_write_table([walk_rows{:}], fullfile(out_dir, 'walk_alpha.csv'));
 end
 
 fprintf('\nRun analyze_stage1 (Python or MATLAB) on output CSVs.\n');

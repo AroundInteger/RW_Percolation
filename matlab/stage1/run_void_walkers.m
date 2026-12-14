@@ -1,8 +1,5 @@
 function out = run_void_walkers(bw, T, L, NW, WAIT, seed)
 %RUN_VOID_WALKERS  Ensemble MSD on void sites (wraps RW3D_P_SP + parfor reduction).
-%
-%   T = number of walk steps stored; LW passed to RW3D_P_SP is T.
-%   seed offsets walker RNG per worker replicate.
 
 if nargin < 5 || isempty(WAIT)
     WAIT = [20, 5];
@@ -26,17 +23,28 @@ end
 rp = free_idx(randperm(N_free, out.nw_used));
 [sx, sy, sz] = ind2sub([L, L, L], rp);
 rsp = [sx, sy, sz];
+nw = out.nw_used;
 
-msd_acc = zeros(T, 1);
-parfor iw = 1:out.nw_used %#ok<PARFOR>
-    rng(seed * 1000 + iw);
-    [xyz, ~] = RW3D_P_SP(bw, T, L, rsp(iw, :), WAIT);
-    d2 = (xyz(:, 1) - xyz(1, 1)) .^ 2 + ...
-         (xyz(:, 2) - xyz(1, 2)) .^ 2 + ...
-         (xyz(:, 3) - xyz(1, 3)) .^ 2;
-    msd_acc = msd_acc + d2;
+if stage1_use_parfor()
+    msd_stack = zeros(T, nw);
+    parfor iw = 1:nw %#ok<PARFOR>
+        msd_stack(:, iw) = walker_msd_contrib(bw, T, L, rsp(iw, :), WAIT, seed * 1000 + iw);
+    end
+else
+    msd_stack = zeros(T, nw);
+    for iw = 1:nw
+        msd_stack(:, iw) = walker_msd_contrib(bw, T, L, rsp(iw, :), WAIT, seed * 1000 + iw);
+    end
 end
 
-out.msd = msd_acc / out.nw_used;
+out.msd = mean(msd_stack, 2);
 out.ok = true;
+end
+
+function d2 = walker_msd_contrib(bw, T, L, xyz0, WAIT, wseed)
+rng(wseed);
+[xyz, ~] = RW3D_P_SP(bw, T, L, xyz0, WAIT);
+d2 = (xyz(:, 1) - xyz(1, 1)) .^ 2 + ...
+     (xyz(:, 2) - xyz(1, 2)) .^ 2 + ...
+     (xyz(:, 3) - xyz(1, 3)) .^ 2;
 end

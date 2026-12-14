@@ -1,17 +1,5 @@
 function pkg = kappa_lattice_pbc(L, kappa, seed, p_max)
 %KAPPA_LATTICE_PBC  Ordered κ-mixed lattice construction (Stage 1).
-%
-%   pkg = kappa_lattice_pbc(L, kappa, seed, p_max)
-%
-%   Stores a fixed addition order on the L×L×L torus.  Occupation at density p is the
-%   prefix of the first round(p·L³) sites — independent of any p-grid spacing.
-%
-%   Stage 1 κ rule (see matlab/stage1/README.md):
-%     κ=0 : uniform random fill (permutation).
-%     κ=1 : one seed + 6N frontier growth with periodic boundaries.
-%     else: each new site nucleates with probability (1−κ), else random frontier site.
-%
-%   Legacy paper code: generate_kappa_mixed_lattice.m (open frontier, batch growth).
 
 if nargin < 4 || isempty(p_max)
     p_max = 0.995;
@@ -35,35 +23,54 @@ if kappa <= 0
 end
 
 pkg.mode = 'seq';
-occ = false(L, L, L);
+topo = nbr6_pbc_build(L);
+nbr = topo.nbr;
+occ = false(L3, 1);
+on_fr = false(L3, 1);
+fr = zeros(L3, 1, 'int32');
+n_fr = 0;
 order = zeros(target_max, 1, 'int32');
-n = 0;
+n_add = 0;
 
-while n < target_max
-    if n == 0
+while n_add < target_max
+    if n_add == 0
         lin = randi(L3);
     elseif rand < (1 - kappa)
-        void_lin = find(~occ(:));
+        void_lin = find(~occ);
         if isempty(void_lin)
             break;
         end
         lin = void_lin(randi(numel(void_lin)));
+    elseif n_fr > 0
+        lin = fr(randi(n_fr));
     else
-        fr = frontier6_pbc(occ);
-        if isempty(fr)
-            void_lin = find(~occ(:));
-            if isempty(void_lin)
-                break;
-            end
-            lin = void_lin(randi(numel(void_lin)));
-        else
-            lin = fr(randi(numel(fr)));
+        void_lin = find(~occ);
+        if isempty(void_lin)
+            break;
+        end
+        lin = void_lin(randi(numel(void_lin)));
+    end
+
+    n_add = n_add + 1;
+    order(n_add) = int32(lin);
+    occ(lin) = true;
+    if on_fr(lin)
+        on_fr(lin) = false;
+        pos = find(fr(1:n_fr) == lin, 1);
+        if ~isempty(pos)
+            fr(pos) = fr(n_fr);
+            n_fr = n_fr - 1;
         end
     end
-    occ(lin) = true;
-    n = n + 1;
-    order(n) = int32(lin);
+    for d = 1:6
+        u = nbr(lin, d);
+        if ~occ(u) && ~on_fr(u)
+            on_fr(u) = true;
+            n_fr = n_fr + 1;
+            fr(n_fr) = u;
+        end
+    end
 end
 
-pkg.add_idx = order(1:n);
+pkg.add_idx = order(1:n_add);
 end

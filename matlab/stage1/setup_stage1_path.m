@@ -3,4 +3,5 @@ function setup_stage1_path()
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 addpath(fileparts(here));
+setup_stage1_compat();
 end
