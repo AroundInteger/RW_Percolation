@@ -90,7 +90,7 @@ At L=80 (modest mode): occupied `p_c` ≈ **0.3116 ± 0.025**, void `p_c′` ≈
 
 - `kappa_lattice_pbc.m` / `kappa_lattice_at_p.m` — lattice source of truth  
   - Nucleation: Fenwick tree → **k-th smallest void** in O(log N) (same RNG draw as sorted `find(~occ)`).  
-  - Frontier: **swap-with-last** removal in O(1); frontier list order differs from the pre-`5e8b627` scan, so **`add_idx` changes for κ>0** (κ=0 `randperm` unchanged). Locked by `stage1_kappa_addidx_regression`.  
+  - Frontier: **swap-with-last** removal in O(1); frontier list order differs from the pre-`5e8b627` scan, so **`add_idx` changes for κ>0** (κ=0 `randperm` unchanged). Locked by `stage1_kappa_addidx_regression` (**MATLAB Threefry** vs **Octave `rng`** use different REF constants).  
 - `stage1_validate.m` — gate script  
 - `stage1_run.m` — modest science campaign  
 - `run_void_walkers.m` — `RW3D_P_SP` wrapper (unchanged physics)  

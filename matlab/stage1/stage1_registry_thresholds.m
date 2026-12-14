@@ -11,13 +11,14 @@ t = threshold_wrap_by_sites(pkg, 'void', 'down');
 T.n_void_wrap = thresh_n(t);
 T.p_void_wrap = thresh_p(t);
 
+axn = 'xyz';
 for ax = 1:3
     t = threshold_span_open_by_sites(pkg, 'occ', ax, 'up');
-    T.(sprintf('n_occ_span_%c', 'xyz'(ax))) = thresh_n(t);
-    T.(sprintf('p_occ_span_%c', 'xyz'(ax))) = thresh_p(t);
+    T.(sprintf('n_occ_span_%c', axn(ax))) = thresh_n(t);
+    T.(sprintf('p_occ_span_%c', axn(ax))) = thresh_p(t);
     t = threshold_span_open_by_sites(pkg, 'void', ax, 'down');
-    T.(sprintf('n_void_span_%c', 'xyz'(ax))) = thresh_n(t);
-    T.(sprintf('p_void_span_%c', 'xyz'(ax))) = thresh_p(t);
+    T.(sprintf('n_void_span_%c', axn(ax))) = thresh_n(t);
+    T.(sprintf('p_void_span_%c', axn(ax))) = thresh_p(t);
 end
 
 t = threshold_span_open_by_sites(pkg, 'occ', 'any', 'up');
