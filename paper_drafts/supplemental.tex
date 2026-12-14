@@ -1,6 +1,6 @@
 % ======================================================================
 %  Supplemental Material
-%  Nucleation density programs the diffusion gel point on a percolation network
+%  Nucleation density tunes the microrheological gel point of a percolation network
 %  REVTeX 4.2
 % ======================================================================
 \documentclass[aps,prl,onecolumn,superscriptaddress,nofootinbib,longbibliography]{revtex4-2}
@@ -27,7 +27,7 @@
 
 \begin{document}
 
-\title{Supplemental Material:\\ Nucleation density programs the diffusion gel point on a percolation network}
+\title{Supplemental Material:\\ Nucleation density tunes the microrheological gel point of a percolation network}
 \author{A.~Author}
 \author{B.~Author}
 \author{C.~Author}
@@ -40,9 +40,13 @@ This Supplemental Material gives the lattice and random-walk model (6-neighbour 
 the nucleation-density growth algorithm, the geometric void-spanning check, the fixed-$L$
 gel-point curve, the frequency-domain (GSER) spectra interpreted as an operational
 microrheology layer, and the code notes. The finite-size protocol and the walk-dimension
-argument are in the End Matter of the Letter. Alternative connectivity (e.g.\ 26-neighbour)
-is indistinguishable at fixed $\kap$ within the present $p$-grid. Equation, figure, and
-table numbers are prefixed ``S''.
+argument are in the End Matter of the Letter. The dynamical ($\alpha=0.5$) and geometric
+(Hoshen--Kopelman void spanning) gel-point checks are independent verifications; they coincide
+for $\kap\le0.8$ and decouple only in the Eden crossover. Alternative connectivity (e.g.\
+26-neighbour growth) and adjacency-templated growth from many independent nuclei per step give
+the same qualitative shift of $\pcp$ with nucleation density; the results are robust across the
+growth rules tested within the present $p$-grid. Equation, figure, and table numbers are
+prefixed ``S''.
 
 % ======================================================================
 \section{Lattice model and the nucleation-density ($\kap$) growth algorithm}
@@ -60,7 +64,7 @@ $N_{\mathrm{new}}$ sites to be added,
   N_{\mathrm{seeds}}=\big\lfloor(1-\kap)\,N_{\mathrm{new}}\big\rceil
 \end{equation}
 are placed at uniformly random unoccupied positions (independent nuclei), and the remaining
-$N_{\mathrm{new}}-N_{\mathrm{seeds}}$ are grown by 6-neighbor (face-sharing) adjacency from the
+$N_{\mathrm{new}}-N_{\mathrm{seeds}}$ are grown by 6-neighbour (face-sharing) adjacency from the
 combined frontier of all occupied sites. Connectivity is guaranteed by construction: every
 occupied site is reachable from a seed through adjacency steps. The limits are transparent:
 $\kap=0$ places every new site as an independent random seed (Bernoulli site percolation);
@@ -73,8 +77,8 @@ inversely.
 % ======================================================================
 \section{Random-walk engine and observables}
 % ======================================================================
-Random walkers are initialized on unoccupied sites, modeling microrheology probe particles in
-the fluid phase. Each step attempts a move to one of the six nearest neighbors chosen uniformly;
+Random walkers are initialized on unoccupied sites, modelling microrheology probe particles in
+the fluid phase. Each step attempts a move to one of the six nearest neighbours chosen uniformly;
 if the target is unoccupied the move is accepted, otherwise the walker dwells at its current site
 for a binding time $\mathrm{WT}=\lceil|\mathcal{N}(\mu_{\mathrm{WT}},\sigma_{\mathrm{WT}})|\rceil$
 steps, with $\mu_{\mathrm{WT}}=20$, $\sigma_{\mathrm{WT}}=5$. This models transient probe--network
@@ -142,13 +146,14 @@ At $L=500$, an 18-value $\kap$-grid on a shared $p$-grid, in a separate fixed-$L
 resolves the full gel-point curve (Table~\ref{tab:kappa}; mean over $N_s=3$ replicates,
 $\alpha=0.5$ crossing). At $\kap=0$ this sweep gives $0.683$, which agrees with the
 $L=500$ finite-size value $0.681$ in the End Matter of the Letter to $0.002$. At
-$\kap=0.99$ and $0.995$ the fixed-$L$ values ($0.852$, $0.880$) sit $\sim0.007$--$0.008$
-below the FSS extrapolations in End Matter Table~\ref{tab:pcLcross} ($0.857$, $0.866$),
+$\kap=0.99$ and $0.995$ the fixed-$L$ values ($0.852$, $0.880$) differ from the $L=500$
+entries in Table~II of the Letter's End Matter ($0.859$, $0.888$) by $\sim0.007$--$0.008$,
 reflecting the shared versus condition-specific $p$-grids. The curve is monotonic and
 consistent with those thermodynamic-limit anchors. Two regimes are separated near a
 $\sim1\%$ seed fraction ($\kap\approx0.99$): a gradual rise for $\kap\lesssim0.99$ (many
-nuclei, quasi-random morphology) and a steep rise toward unity for $\kap\gtrsim0.99$
-(single-cluster Eden morphology).
+nuclei, quasi-random morphology) and a steep rise towards unity for $\kap\gtrsim0.99$
+(single-cluster Eden morphology). At $\kap=1$ the void of the single compact cluster spans,
+by periodic translational invariance, until the last fluid vanishes, so $\pcp(\kap{=}1)=1$.
 
 \begin{table}[h]
 \centering
@@ -166,7 +171,7 @@ $\kap$ & $\pcp(L{=}500)$ & $\kap$ & $\pcp(L{=}500)$ \\
 0.80 & 0.721 & 0.996 & 0.888 \\
 0.85 & 0.733 & 0.997 & 0.902 \\
 0.88 & 0.744 & 0.998 & 0.910 \\
-0.91 & 0.751 & 1.00  & $\to1$ (Eden bound) \\
+0.91 & 0.751 & 1.00  & $1$ (last fluid vanishes) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -187,7 +192,7 @@ single-replicate per condition; replication would tighten the modulus estimates.
 % ======================================================================
 Simulations were implemented in MATLAB with \texttt{parfor} parallelization over walkers.
 Lattices are generated cumulatively as described above; the random-walk engine tracks both wrapped
-coordinates (for neighbor lookup) and unwrapped coordinates (for the MSD), and the ensemble MSD
+coordinates (for neighbour lookup) and unwrapped coordinates (for the MSD), and the ensemble MSD
 is accumulated online by parallel reduction. The finite-size-scaling driver runs each $\kap$
 condition at all six sizes with $L_W=10^6(L/500)^2$, $N_W=3000$, $N_s=3$, and the analysis
 extracts $\pcp(L)$, $w(L)$, and the three exponent estimates with jackknife uncertainties, fits
@@ -209,6 +214,6 @@ restricted to $L\ge200$. Code and processed data are available from the authors 
 \end{figure}
 
 \bibliographystyle{apsrev4-2}
-\bibliography{references_enhanced}
+\bibliography{prl_main}
 
 \end{document}
