@@ -40,7 +40,7 @@ ax.text(0.02, pc[0] - 0.012, r"Bernoulli $p_c'=%.3f$" % pc[0],
         fontsize=9.5, color=S.REF_GREY, va='top')
 ax.annotate('', xy=(1.0, 0.99), xytext=(1.0, pc[-1]),
             arrowprops=dict(arrowstyle='->', color=S.CROSS_GREY, lw=1.2))
-ax.text(0.86, 0.95, r"Eden bound $p_c' \to 1$", fontsize=9.5, color='#555', ha='center')
+ax.text(0.84, 0.95, r"$\kappa=1$: void spans to $p \to 1$", fontsize=9.5, color='#555', ha='center')
 ax.text(0.5, 0.72, r"span $p_c'\approx0.68$–$0.91$", fontsize=10, color=S.ACCENT_BLUE, ha='center')
 ax.set_xlabel(S.XLABEL_KAPPA)
 ax.set_ylabel(S.YLABEL_PCP)
