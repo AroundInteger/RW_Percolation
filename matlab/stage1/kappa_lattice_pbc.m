@@ -1,8 +1,9 @@
 function pkg = kappa_lattice_pbc(L, kappa, seed, p_max)
 %KAPPA_LATTICE_PBC  Ordered κ-mixed lattice construction (Stage 1).
 %
-%   Always builds the full addition order to stage1_build_p_cap(p_max) so prefixes
-%   are identical for the same (L, kappa, seed) regardless of a lower requested p_max.
+%   Nucleation picks the k-th smallest void index (same as find(~occ)(randi(k))).
+%   Frontier removal is swap-with-last (O(1)); frontier order differs from the
+%   5e8b627 list-scan implementation, so add_idx changes for kappa>0.
 
 if nargin < 4 || isempty(p_max)
     p_max = 0.995;
@@ -30,50 +31,52 @@ end
 pkg.mode = 'seq';
 topo = nbr6_pbc_build(L);
 nbr = topo.nbr;
-occ = false(L3, 1);
-on_fr = false(L3, 1);
+fw = fenwick_void_init(L3);
 fr = zeros(L3, 1, 'int32');
+fr_pos = zeros(L3, 1, 'int32');
 n_fr = 0;
 order = zeros(target_max, 1, 'int32');
 n_add = 0;
 
 while n_add < target_max
+    n_void = fenwick_void_count(fw);
+    if n_void < 1
+        break;
+    end
+
     if n_add == 0
-        lin = randi(L3);
+        lin = fenwick_void_kth(fw, randi(n_void));
     elseif rand < (1 - kappa)
-        void_lin = find(~occ);
-        if isempty(void_lin)
-            break;
-        end
-        lin = void_lin(randi(numel(void_lin)));
+        lin = fenwick_void_kth(fw, randi(n_void));
     elseif n_fr > 0
         lin = fr(randi(n_fr));
     else
-        void_lin = find(~occ);
-        if isempty(void_lin)
-            break;
-        end
-        lin = void_lin(randi(numel(void_lin)));
+        lin = fenwick_void_kth(fw, randi(n_void));
     end
 
     n_add = n_add + 1;
     order(n_add) = int32(lin);
-    occ(lin) = true;
-    if on_fr(lin)
-        on_fr(lin) = false;
-        pos = find(fr(1:n_fr) == lin, 1);
-        if ~isempty(pos)
-            fr(pos) = fr(n_fr);
-            n_fr = n_fr - 1;
-        end
+    if fr_pos(lin) > 0
+        pos = fr_pos(lin);
+        u = fr(n_fr);
+        fr(pos) = u;
+        fr_pos(u) = pos;
+        fr_pos(lin) = 0;
+        n_fr = n_fr - 1;
     end
+    fw = fenwick_void_add(fw, lin, -1);
+
     for d = 1:6
-        u = nbr(lin, d);
-        if ~occ(u) && ~on_fr(u)
-            on_fr(u) = true;
-            n_fr = n_fr + 1;
-            fr(n_fr) = u;
+        u = double(nbr(lin, d));
+        if fr_pos(u) > 0
+            continue;
         end
+        if ~fenwick_void_is_free(fw, u)
+            continue;
+        end
+        n_fr = n_fr + 1;
+        fr(n_fr) = int32(u);
+        fr_pos(u) = n_fr;
     end
 end
 

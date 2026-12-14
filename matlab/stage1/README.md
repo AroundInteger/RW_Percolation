@@ -37,17 +37,6 @@ Analysis (no MATLAB required):
 python3 matlab/stage1/analyze_stage1.py --dir matlab/stage1/output
 ```
 
-### VM timings (GNU Octave, single core, Dec 2025)
-
-| Step | Mode | Wall time (Octave) | ~MATLAB laptop (×5–15 faster, indicative) |
-| --- | --- | --- | --- |
-| `stage1_validate` | `test` (L=24) | 95 s | 10–20 s |
-| `stage1_validate` | `quick` (L=40) | 400 s | 30–80 s |
-| `stage1_run` | `test` | 125 s | 15–40 s |
-| `stage1_run` | `quick` | (see PR; geom+walk) | ~30–90 min target with 16 workers |
-
-Octave is not representative of MATLAB `parfor` throughput; use it for logic checks only.
-
 ### Expected wall times (`stage1_run`, 16 workers, order-of-magnitude)
 
 | Step | `stage1` defaults | Dominant cost |
@@ -74,6 +63,8 @@ At L=80 (modest mode): occupied `p_c` ≈ **0.3116 ± 0.025**, void `p_c′` ≈
 ## File map
 
 - `kappa_lattice_pbc.m` / `kappa_lattice_at_p.m` — lattice source of truth  
+  - Nucleation: Fenwick tree → **k-th smallest void** in O(log N) (same RNG draw as sorted `find(~occ)`).  
+  - Frontier: **swap-with-last** removal in O(1); frontier list order differs from the pre-`5e8b627` scan, so **`add_idx` changes for κ>0** (κ=0 `randperm` unchanged). Locked by `stage1_kappa_addidx_regression`.  
 - `stage1_validate.m` — gate script  
 - `stage1_run.m` — modest science campaign  
 - `run_void_walkers.m` — `RW3D_P_SP` wrapper (unchanged physics)  

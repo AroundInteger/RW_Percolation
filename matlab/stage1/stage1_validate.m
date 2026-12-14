@@ -171,7 +171,15 @@ if ~trans_ok
     fail{end+1} = 'void_wrap / cluster sizes not invariant under translation'; %#ok<AGROW>
 end
 
-%% 4) Reproducibility
+%% 4) κ-lattice construction fingerprint (L=20, κ=0.6, seed 42)
+try
+    stage1_kappa_addidx_regression();
+    fprintf('kappa_lattice add_idx regression checksum: OK (fenwick/swap-frontier build).\n');
+catch ME
+    fail{end+1} = sprintf('kappa add_idx regression: %s', ME.message); %#ok<AGROW>
+end
+
+%% 5) Reproducibility
 pkg1 = kappa_lattice_pbc(L, 0.6, 404, 0.9);
 pkg2 = kappa_lattice_pbc(L, 0.6, 404, 0.9);
 if ~isequal(pkg1.add_idx, pkg2.add_idx)
