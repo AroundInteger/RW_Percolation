@@ -53,6 +53,14 @@ for si = 1:n_seed
             seed, tout.found, tvoid.found); %#ok<AGROW>
         continue;
     end
+    [cross_ok, msg] = assert_wrap_crossing(pkg, tout, 'occ');
+    if ~cross_ok
+        fail{end+1} = sprintf('seed %d occ: %s', seed, msg); %#ok<AGROW>
+    end
+    [cross_ok, msg] = assert_wrap_crossing(pkg, tvoid, 'void');
+    if ~cross_ok
+        fail{end+1} = sprintf('seed %d void: %s', seed, msg); %#ok<AGROW>
+    end
     occ_pc(si) = tout.p;
     void_pc(si) = tvoid.p;
 end
@@ -127,7 +135,7 @@ for n = 1:pkg_sites_built(pkg)
     if ~w && w_prev && isnan(n_wrap)
         n_wrap = n;
     end
-    if isempty(n_nowrap) && ~isnan(n_wrap) && n > n_wrap + max(1, round(0.02 * L3))
+    if isnan(n_nowrap) && ~isnan(n_wrap) && n > n_wrap + max(1, round(0.02 * L3))
         n_nowrap = n;
         break;
     end
@@ -163,7 +171,7 @@ for n_test = test_ns(:)'
     end
 end
 fprintf('Translation check at %d n-values (wrap+cluster sizes): %s\n', ...
-    numel(test_ns), char(string(trans_ok)));
+    numel(test_ns), mat2str(trans_ok));
 if ~trans_ok
     fail{end+1} = 'void_wrap / cluster sizes not invariant under translation'; %#ok<AGROW>
 end

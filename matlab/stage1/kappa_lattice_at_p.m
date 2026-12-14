@@ -8,8 +8,4 @@ if n_sites > n_built
         'Requested p=%.6f (%d sites) exceeds pkg (%d sites, p_max %.6f).', ...
         p, n_sites, n_built, n_built / pkg.L3);
 end
-lattice = false(L, L, L);
-if n_sites == 0
-    return;
-end
-lattice(pkg.add_idx(1:n_sites)) = true;
+lattice = lattice_occ_at_n(pkg, n_sites);
