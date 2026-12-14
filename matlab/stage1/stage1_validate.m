@@ -124,38 +124,22 @@ end
 %% 3) Translation invariance (void wrap + open cluster-size multiset)
 pkg = kappa_lattice_pbc(L, 0.6, 303, stage1_p_max_for_grid(0.75, L));
 L3 = pkg.L3;
+N = pkg_sites_built(pkg);
 topo = nbr6_pbc_build(pkg.L);
-occ = false(L, L, L);
-n_wrap = NaN;
-n_nowrap = NaN;
-w_prev = true;
-for n = 1:pkg_sites_built(pkg)
-    occ(pkg.add_idx(n)) = true;
-    w = torus_wraps_6(~occ, topo);
-    if ~w && w_prev && isnan(n_wrap)
-        n_wrap = n;
-    end
-    if isnan(n_nowrap) && ~isnan(n_wrap) && n > n_wrap + max(1, round(0.02 * L3))
-        n_nowrap = n;
-        break;
-    end
-    w_prev = w;
+tvoid = threshold_wrap_by_sites(pkg, 'void', 'down');
+if tvoid.found
+    n_loss = tvoid.n;
+    test_ns = unique(max(1, min(N, [n_loss - 1, n_loss, ...
+        round(0.5 * (n_loss + min(N, n_loss + round(0.05 * L3)))), ...
+        min(N, n_loss + round(0.05 * L3))])));
+else
+    test_ns = unique(max(1, min(N, [round(0.55 * L3), round(0.65 * L3), round(0.72 * L3)])));
+    fprintf('Translation: void-loss crossing not found — using fixed n fractions.\n');
 end
-if isnan(n_wrap)
-    n_wrap = max(1, round(0.65 * L3));
-end
-if isnan(n_nowrap)
-    n_nowrap = min(pkg_sites_built(pkg), n_wrap + round(0.05 * L3));
-end
-n_mid = round(0.5 * (n_wrap + n_nowrap));
-test_ns = unique(max(1, min(pkg_sites_built(pkg), [n_wrap, n_mid, n_nowrap])));
 
 trans_ok = true;
 for n_test = test_ns(:)'
-    lat = false(L, L, L);
-    if n_test > 0
-        lat(pkg.add_idx(1:n_test)) = true;
-    end
+    lat = lattice_occ_at_n(pkg, n_test);
     void = ~lat;
     w0 = torus_wraps_6(void, topo);
     sz0 = void_component_sizes_open(void);

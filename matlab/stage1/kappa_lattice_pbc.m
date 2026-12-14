@@ -1,5 +1,8 @@
 function pkg = kappa_lattice_pbc(L, kappa, seed, p_max)
 %KAPPA_LATTICE_PBC  Ordered κ-mixed lattice construction (Stage 1).
+%
+%   Always builds the full addition order to stage1_build_p_cap(p_max) so prefixes
+%   are identical for the same (L, kappa, seed) regardless of a lower requested p_max.
 
 if nargin < 4 || isempty(p_max)
     p_max = 0.995;
@@ -7,18 +10,20 @@ end
 
 kappa = max(0, min(1, kappa));
 L3 = L^3;
+p_cap = stage1_build_p_cap(p_max);
 pkg.L = L;
 pkg.kappa = kappa;
 pkg.seed = seed;
 pkg.p_max = p_max;
+pkg.p_cap = p_cap;
 pkg.L3 = L3;
 
 rng(seed);
-target_max = max(1, min(L3, round(p_max * L3)));
+target_max = max(1, min(L3, round(p_cap * L3)));
 
 if kappa <= 0
     pkg.mode = 'perm';
-    pkg.add_idx = randperm(L3, target_max);
+    pkg.add_idx = int32(randperm(L3));
     return;
 end
 
