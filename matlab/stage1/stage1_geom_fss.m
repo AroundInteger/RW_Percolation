@@ -109,33 +109,40 @@ if n_tasks == 0
 end
 
 pool = stage1_geom_fss_pool(n_workers);
-use_parfeval = ~isempty(pool) && exist('parfeval', 'file') == 2;
+use_parfeval = ~isempty(pool) && (exist('parfeval', 'builtin') == 5 || exist('parfeval', 'file') == 2);
 
 t_run = tic;
 k_done = 0;
 
 if use_parfeval
     nw = min(pool.NumWorkers, n_tasks);
-    futures(nw) = parallel.FevalFuture;
+    futures = parallel.FevalFuture.empty(1, nw);
     task_i = 1;
-    for w = 1:nw
-        futures(w) = parfeval(pool, @stage1_geom_fss_build_task, 1, tasks(task_i), ...
-            p_max, git_commit, save_pkg, mat_dir);
-        task_i = task_i + 1;
-    end
-    while k_done < n_tasks
-        [slot, result] = fetchNext(futures);
-        k_done = k_done + 1;
-        stage1_registry_append_one(registry_path, result.row);
-        r = result.row;
-        stage1_log_flush(['done %d/%d L=%d kappa=%.4g rep=%d build %.1fs thr %.1fs ' ...
-            'total %.1fs elapsed %.1fs'], k_done, n_tasks, r.L, r.kappa, r.replica, ...
-            result.build_s, result.thr_s, result.total_s, toc(t_run));
-        if task_i <= n_tasks
-            futures(slot) = parfeval(pool, @stage1_geom_fss_build_task, 1, tasks(task_i), ...
+    try
+        for w = 1:nw
+            futures(w) = parfeval(pool, @stage1_geom_fss_build_task, 1, tasks(task_i), ...
                 p_max, git_commit, save_pkg, mat_dir);
             task_i = task_i + 1;
         end
+        while k_done < n_tasks
+            [slot, result] = fetchNext(futures);
+            k_done = k_done + 1;
+            stage1_registry_append_one(registry_path, result.row);
+            r = result.row;
+            stage1_log_flush(['done %d/%d L=%d kappa=%.4g rep=%d build %.1fs thr %.1fs ' ...
+                'total %.1fs elapsed %.1fs'], k_done, n_tasks, r.L, r.kappa, r.replica, ...
+                result.build_s, result.thr_s, result.total_s, toc(t_run));
+            if task_i <= n_tasks
+                futures(slot) = parfeval(pool, @stage1_geom_fss_build_task, 1, tasks(task_i), ...
+                    p_max, git_commit, save_pkg, mat_dir);
+                task_i = task_i + 1;
+            end
+        end
+    catch ME
+        if ~isempty(futures)
+            cancel(futures);
+        end
+        rethrow(ME);
     end
 else
     for ti = 1:n_tasks

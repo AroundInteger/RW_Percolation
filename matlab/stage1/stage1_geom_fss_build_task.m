@@ -23,6 +23,6 @@ clear pkg thr stream;
 result.total_s = toc(t0);
 result.row = row;
 
-stage1_log_flush('[worker] L=%d kappa=%.4g rep=%d build %.1fs thr %.1fs', ...
+fprintf('[worker] L=%d kappa=%.4g rep=%d build %.1fs thr %.1fs\n', ...
     task.L, task.kappa, task.replica, result.build_s, result.thr_s);
 end
