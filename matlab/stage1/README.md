@@ -74,6 +74,10 @@ stage1_walk_conv('L_list', 100, 'kappa_list', 0, 'replicas', 1:8, ...
     'n_workers', 16);
 ```
 
+(First argument is **not** a mode unless it is `full`, `quick`, or `test`.)
+
+**Per-task wall time (MATLAB, one worker, NW=1000, T\_sim=10⁶):** walk ≈ **70 s** (≈7 s per 10⁵ steps). Void cluster labelling is **one O(L³) BFS** (`stage1_void_cluster_info`); expect ≈ **0.5–3 s** at L=100 and ≈ **2–10 s** at L=200 (order-of-magnitude; was minutes with the old per-cluster `torus_wraps_6` loop). Plus registry lattice load / `kappa_lattice_at_p` (typically a few seconds). **≈75–85 s** per task at L=100, **≈80–95 s** at L=200 → **672 tasks on 16 workers ≈ 1–1.2 h** for run (A). Use `stage1_walk_bench_one(L, NW, T_sim)` for a local breakdown (label + tag + walk).
+
 Analysis:
 
 ```bash

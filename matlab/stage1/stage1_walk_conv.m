@@ -10,9 +10,13 @@ defaults = struct('mode', 'full', 'L', 100, 'L_list', [], 'kappa_list', [0, 0.6,
     'msd_dir', '', 'n_workers', 0, 'tag_mode', 'class3');
 
 args = varargin;
-if ~isempty(args) && (ischar(args{1}) || isstring(args{1})) && isempty(strfind(char(args{1}), '='))
-    defaults.mode = lower(char(args{1}));
-    args(1) = [];
+known_modes = {'full', 'quick', 'test'};
+if ~isempty(args) && (ischar(args{1}) || isstring(args{1}))
+    a1 = lower(char(args{1}));
+    if isempty(strfind(a1, '=')) && any(strcmp(a1, known_modes))
+        defaults.mode = a1;
+        args(1) = [];
+    end
 end
 opts = stage1_parse_nv(args, defaults);
 if ~isempty(opts.WAIT)
