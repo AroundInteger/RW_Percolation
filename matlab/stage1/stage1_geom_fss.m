@@ -116,7 +116,7 @@ k_done = 0;
 
 if use_parfeval
     nw = min(pool.NumWorkers, n_tasks);
-    futures = parallel.FevalFuture.empty(1, nw);
+    futures = parallel.FevalFuture.empty(1, 0);
     task_i = 1;
     try
         for w = 1:nw
