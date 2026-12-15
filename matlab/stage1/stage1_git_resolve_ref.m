@@ -14,7 +14,6 @@ fid = fopen(packed, 'r');
 if fid < 0
     return;
 end
-c = onCleanup(@() fclose(fid));
 line = fgetl(fid);
 while ischar(line)
     line = strtrim(line);
@@ -33,4 +32,5 @@ while ischar(line)
     end
     line = fgetl(fid);
 end
+fclose(fid);
 end

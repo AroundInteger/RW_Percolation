@@ -64,12 +64,12 @@ for si = 1:n_seed
     occ_pc(si) = tout.p;
     void_pc(si) = tvoid.p;
 end
-m_occ = mean(occ_pc, 'omitnan');
-m_void = mean(void_pc, 'omitnan');
+m_occ = stage1_mean_nan(occ_pc);
+m_void = stage1_mean_nan(void_pc);
 fprintf('kappa=0  occ_wrap p_c = %.4f +/- %.4f  (target %.4f, site-resolved)\n', ...
-    m_occ, std(occ_pc, 'omitnan'), PC_OCC_TARGET);
+    m_occ, stage1_std_nan(occ_pc), PC_OCC_TARGET);
 fprintf('kappa=0  void_wrap p_c'' = %.4f +/- %.4f  (target %.4f, site-resolved)\n', ...
-    m_void, std(void_pc, 'omitnan'), PC_VOID_TARGET);
+    m_void, stage1_std_nan(void_pc), PC_VOID_TARGET);
 if abs(m_occ - PC_OCC_TARGET) > tol_occ
     fail{end+1} = sprintf('kappa=0 occupied p_c off by %.3f', abs(m_occ - PC_OCC_TARGET)); %#ok<AGROW>
 end

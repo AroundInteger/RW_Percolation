@@ -105,7 +105,11 @@ end
 
 stage1_write_table(geom_rows, fullfile(out_dir, 'geom_thresholds.csv'));
 
-%% Walk convergence arm (fixed L_CONV, decoupled LW)
+%% Walk convergence arm (DEPRECATED — use stage1_walk_conv)
+fprintf(['WARNING: stage1_run walk arm is deprecated and may be removed; ' ...
+    'use stage1_walk_conv with lattice_registry.\n']);
+DO_WALK = ismember(lower(MODE), {'test'});  % off except tiny CI legacy hook
+if DO_WALK
 for kappa = KAPPA_LIST
     win = pick_win(kappa, WIN_GEOM);
     [p_all, is_meas] = stage1_p_grid(win(1), win(2), DP_FINE, DP_COARSE);
@@ -120,7 +124,7 @@ for kappa = KAPPA_LIST
         for pj = 1:numel(p_meas)
             p = p_meas(pj);
             lat = kappa_lattice_at_p(pkg, p);
-            bw = ~lat;
+            bw = lat;  % OCCUPIED mask for RW3D_P_SP (void walkers)
             if nnz(bw) / numel(bw) < 0.02
                 continue;
             end
@@ -144,6 +148,7 @@ for kappa = KAPPA_LIST
         end
         fprintf('Walk kappa=%.2f seed=%d done\n', kappa, si);
     end
+end
 end
 
 if ~isempty(walk_rows)

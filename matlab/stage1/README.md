@@ -21,6 +21,8 @@ Occupied-phase **`p_c`**: upward crossing of `occ_wrap`. Void gel point **`p_c�
 
 ## Lattice registry (reproducible geometric FSS)
 
+`git_commit` in the registry is read from `.git/HEAD` (no `git` subprocess — safe on macOS without Xcode licence).
+
 Deterministic seeds (**common across κ** at fixed `(L, replica)`):
 
 ```text
@@ -43,6 +45,21 @@ Analysis:
 ```bash
 python3 matlab/stage1/analyze_geom_fss.py --dir matlab/stage1/output
 ```
+
+## Walk convergence (`stage1_walk_conv`)
+
+Uses **`lattice_registry.csv`** rows only (`lattice_from_registry`, hash verified). Incremental **`walk_registry.csv`** + per-task MSD mats under `output/walk_msd/`.
+
+```matlab
+stage1_walk_conv('quick', 'n_workers', 8);
+stage1_walk_conv('full', 'L', 100, 'n_workers', 16);
+```
+
+```bash
+python3 matlab/stage1/analyze_walk_conv.py --dir matlab/stage1/output
+```
+
+Walk criterion: **`alpha(p)` crosses below 0.5** (same as `analyze_stage1.py`). `run_void_walkers` / deprecated `stage1_run` walk arm expect **`bw` = occupied** lattice (void hops on `~bw`).
 
 Registry columns: `L`, `kappa`, `replica`, `seed`, `rng_type`, `git_commit`, `p_max`, `p_cap`, `n_built`, `add_idx_hash` (**decimal string**, uint64-safe), site-resolved `n_*` / `p_*` for torus occ-wrap, void-wrap loss, open spans (x,y,z, any, all). Rows append **per completed task** (safe to kill / resume).
 
