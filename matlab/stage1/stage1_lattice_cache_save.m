@@ -4,8 +4,6 @@ if ~exist(cache_dir, 'dir')
     mkdir(cache_dir);
 end
 pkg = stage1_lattice_pkg_strip(pkg);
-href = stage1_add_idx_checksum(pkg);
-pkg.add_idx_hash = stage1_add_idx_checksum_str(href);
 fpath = stage1_lattice_cache_path(cache_dir, row);
 nbytes = numel(pkg.add_idx) * 4 + 4096;
 fmt = '-v7';

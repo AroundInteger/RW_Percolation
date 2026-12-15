@@ -48,7 +48,7 @@ python3 matlab/stage1/analyze_geom_fss.py --dir matlab/stage1/output
 
 ## Walk separatrix (`stage1_walk_conv`)
 
-Uses **`lattice_registry.csv`** rows only (`lattice_from_registry`, hash verified). Incremental **`walk_registry.csv`** with a resume key that includes **`NW`, `T_sim`, `wait`, `n_tsample`, `tag_mode`**. One **`.mat` per task** under `msd_dir` with log-spaced `t_samples` and per-class (`all` / wrapping-start / finite-start) sums of `r²`, `r⁴`, and counts (no trajectories).
+Uses **`lattice_registry.csv`** rows only (`lattice_from_registry`, **`add_idx_hash_v2`** hex fingerprint verified; legacy `add_idx_hash` is ignored when saturated). Pre-build fills missing `add_idx_hash_v2` into the registry and writes `output/lattice_cache/*.mat`. Incremental **`walk_registry.csv`** with a resume key that includes **`NW`, `T_sim`, `wait`, `n_tsample`, `tag_mode`**. One **`.mat` per task** under `msd_dir` with log-spaced `t_samples` and per-class (`all` / wrapping-start / finite-start) sums of `r²`, `r⁴`, and counts (no trajectories).
 
 Options (high level): explicit **`T_sim`** (default `max(LW_list)/10`); **`wait=[mu sigma]`** (`[0 0]` = blind-ant control, no trapping); **`p_list`** or **`p_window` + `p_step` + `p_anchor_offsets`** about each κ’s registry-mean void threshold; **`n_tsample`** (default 150); **`L_list`** vector.
 

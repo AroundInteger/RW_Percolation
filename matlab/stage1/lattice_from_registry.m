@@ -15,7 +15,7 @@ if opts.prefer_mat && isfield(row, 'pkg_mat') && ~isempty(row.pkg_mat) && ~isemp
         S = load(fpath, 'pkg');
         pkg = S.pkg;
         if opts.verify_hash
-            stage1_registry_verify_hash(pkg, row);
+            stage1_registry_verify_pkg(pkg, row);
         end
         return;
     end
@@ -24,18 +24,7 @@ end
 [stream, ~] = stage1_rand_stream(row.seed);
 pkg = kappa_lattice_pbc(row.L, row.kappa, row.seed, p_max, stream);
 if opts.verify_hash
-    stage1_registry_verify_hash(pkg, row);
-end
-end
-
-function stage1_registry_verify_hash(pkg, row)
-c = stage1_add_idx_checksum(pkg);
-href = stage1_registry_parse_hash(row.add_idx_hash);
-if ~isequal(c, href)
-    error('stage1:registryHash', ...
-        'add_idx_hash mismatch: got %s, registry %s (L=%d kappa=%g replica=%d)', ...
-        stage1_add_idx_checksum_str(c), stage1_add_idx_checksum_str(href), ...
-        row.L, row.kappa, row.replica);
+    stage1_registry_verify_pkg(pkg, row);
 end
 end
 

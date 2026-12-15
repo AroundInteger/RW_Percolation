@@ -10,6 +10,7 @@ row.p_max = opts.p_max;
 row.p_cap = pkg.p_cap;
 row.n_built = pkg_sites_built(pkg);
 row.add_idx_hash = stage1_add_idx_checksum_str(stage1_add_idx_checksum(pkg));
+row.add_idx_hash_v2 = stage1_add_idx_hash_v2_hex(pkg);
 fn = fieldnames(thr);
 for i = 1:numel(fn)
     row.(fn{i}) = thr.(fn{i});

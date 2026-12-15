@@ -158,7 +158,9 @@ end
 
 if opts.prebuild_lattice_cache
     lat_rows = stage1_tasks_unique_lat_rows(tasks);
-    stage1_lattice_cache_prebuild(opts.lattice_cache_dir, lat_rows);
+    [~, lat_rows] = stage1_lattice_cache_prebuild(opts.lattice_cache_dir, lat_rows, ...
+        opts.lattice_registry);
+    tasks = stage1_tasks_apply_lat_rows(tasks, lat_rows);
 end
 
 pool = stage1_geom_fss_pool(opts.n_workers);

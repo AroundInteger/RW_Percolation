@@ -7,7 +7,16 @@ if nargin < 1 || isempty(filepath) || ~exist(filepath, 'file')
 end
 
 if exist('readtable', 'file') == 2
-    T = readtable(filepath, 'VariableNamingRule', 'preserve');
+    try
+        imp = detectImportOptions(filepath);
+        want = intersect(imp.VariableNames, {'add_idx_hash', 'add_idx_hash_v2'});
+        if ~isempty(want)
+            imp = setvartype(imp, want, 'char');
+        end
+        T = readtable(filepath, imp);
+    catch
+        T = readtable(filepath, 'VariableNamingRule', 'preserve');
+    end
     if height(T) == 0
         return;
     end
@@ -15,6 +24,7 @@ if exist('readtable', 'file') == 2
     if ~isstruct(rows)
         rows = rows';
     end
+    rows = stage1_registry_coerce_hash_fields(rows);
     for i = 1:numel(rows)
         k = stage1_registry_row_key(rows(i).L, rows(i).kappa, rows(i).replica);
         keys(k) = true;
@@ -43,7 +53,7 @@ for i = 1:n
     for j = 1:min(numel(parts), numel(cols))
         name = cols{j};
         raw = strtrim(parts{j});
-        if strcmp(name, 'add_idx_hash')
+        if strcmp(name, 'add_idx_hash') || strcmp(name, 'add_idx_hash_v2')
             rows(i).(name) = raw;
         else
             num = str2double(raw);
@@ -57,4 +67,5 @@ for i = 1:n
     k = stage1_registry_row_key(rows(i).L, rows(i).kappa, rows(i).replica);
     keys(k) = true;
 end
+rows = stage1_registry_coerce_hash_fields(rows);
 end

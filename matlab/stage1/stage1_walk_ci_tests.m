@@ -5,6 +5,9 @@ stage1_test_void_cluster_equiv_legacy();
 stage1_test_void_cluster_label_perf();
 stage1_test_lattice_cache_roundtrip();
 stage1_test_lattice_cache_hash_mismatch();
+stage1_test_hash_v2_matlab_double_legacy();
+stage1_test_hash_v2_L50_permutations();
+stage1_test_legacy_saturated_registry_cache();
 stage1_test_walk_resume_no_duplicate();
 stage1_test_walk_conv_l_list_first();
 stage1_test_walk_blind_ant();
@@ -174,6 +177,7 @@ row = stage1_ci_lattice_registry_row(20, 0.6, 1);
 t0 = tic;
 pkg0 = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
 t_rebuild = toc(t0);
+row.add_idx_hash_v2 = stage1_add_idx_hash_v2_hex(pkg0);
 stage1_lattice_cache_save(cache_dir, row, pkg0);
 t0 = tic;
 pkg1 = stage1_lattice_cache_load(cache_dir, row, 'verify_hash', true);
@@ -194,6 +198,77 @@ for p = [0.35, 0.55, 0.69, 0.82]
 end
 end
 
+function stage1_test_hash_v2_matlab_double_legacy()
+row = stage1_ci_lattice_registry_row(20, 0.6, 1);
+[stream, ~] = stage1_rand_stream(row.seed);
+pkg = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
+v2 = stage1_add_idx_hash_v2_hex(pkg);
+row.add_idx_hash = 9.2233720368547758e18;
+row.add_idx_hash_v2 = v2;
+stage1_registry_verify_pkg(pkg, row);
+cache_dir = fullfile(fileparts(mfilename('fullpath')), 'output', 'ci_hash_double');
+if exist(cache_dir, 'dir')
+    rmdir(cache_dir, 's');
+end
+stage1_lattice_cache_save(cache_dir, row, pkg);
+pkg2 = stage1_lattice_cache_load(cache_dir, row, 'verify_hash', true);
+if ~isequal(int32(pkg.add_idx), int32(pkg2.add_idx))
+    error('hashV2:load', 'Cache load changed add_idx');
+end
+end
+
+function stage1_test_hash_v2_L50_permutations()
+L = 50;
+[stream, ~] = stage1_rand_stream(stage1_lattice_seed(L, 1));
+pkg = kappa_lattice_pbc(L, 0.6, stage1_lattice_seed(L, 1), 0.995, stream);
+h0 = stage1_add_idx_hash_v2_hex(pkg);
+pkg2 = pkg;
+perm = pkg.add_idx;
+perm([1, 2]) = perm([2, 1]);
+pkg2.add_idx = perm;
+h1 = stage1_add_idx_hash_v2_hex(pkg2);
+if stage1_hash_hex_equal(h0, h1)
+    error('hashV2:perm', 'L=50 permutation should change v2 hash');
+end
+end
+
+function stage1_test_legacy_saturated_registry_cache()
+here = fileparts(mfilename('fullpath'));
+lat_reg = fullfile(here, 'output', 'ci_legacy_sat_registry.csv');
+cache_dir = fullfile(here, 'output', 'ci_legacy_sat_cache');
+if exist(lat_reg, 'file')
+    delete(lat_reg);
+end
+if exist(cache_dir, 'dir')
+    rmdir(cache_dir, 's');
+end
+row = stage1_ci_lattice_registry_row(20, 0.6, 1);
+row.add_idx_hash = '9223372036854775807';
+row.add_idx_hash_v2 = '';
+[stream, rt] = stage1_rand_stream(row.seed);
+pkg = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
+pkg.rng_type = rt;
+thr = stage1_registry_thresholds(pkg);
+opts = struct('p_max', row.p_max, 'git_commit', 'ci', 'save_pkg', false, 'mat_dir', '');
+full = stage1_registry_row_from_parts(20, 0.6, 1, pkg, thr, opts);
+full.add_idx_hash = '9223372036854775807';
+full.add_idx_hash_v2 = '';
+stage1_registry_append_one(lat_reg, full);
+[rows_rw, ~] = stage1_registry_read(lat_reg);
+rows_rw(1).add_idx_hash = '9223372036854775807';
+rows_rw(1).add_idx_hash_v2 = '';
+stage1_registry_atomic_rewrite(lat_reg, rows_rw);
+lat_rows = stage1_registry_read_rows(lat_reg);
+[~, lat_rows] = stage1_lattice_cache_prebuild(cache_dir, lat_rows, lat_reg);
+pkg2 = stage1_lattice_cache_load(cache_dir, lat_rows(1), 'verify_hash', true);
+if isempty(stage1_hash_field_to_char(lat_rows(1).add_idx_hash_v2))
+    error('legacySat:v2', 'Prebuild should patch add_idx_hash_v2');
+end
+if ~stage1_hash_hex_equal(stage1_add_idx_hash_v2_hex(pkg2), lat_rows(1).add_idx_hash_v2)
+    error('legacySat:verify', 'Cache v2 verify failed after legacy registry');
+end
+end
+
 function stage1_test_lattice_cache_hash_mismatch()
 here = fileparts(mfilename('fullpath'));
 cache_dir = fullfile(here, 'output', 'ci_cache_hash');
@@ -205,8 +280,9 @@ row = stage1_ci_lattice_registry_row(16, 0.6, 1);
 pkg = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
 stage1_lattice_cache_save(cache_dir, row, pkg);
 fpath = stage1_lattice_cache_path(cache_dir, row);
-pkg = load(fpath, 'pkg');
-pkg = pkg.pkg;
+pkgS = load(fpath, 'pkg');
+pkg = pkgS.pkg;
+row.add_idx_hash_v2 = pkg.add_idx_hash_v2;
 pkg.add_idx(1) = pkg.add_idx(1) + int32(1);
 save(fpath, 'pkg');
 failed = false;
