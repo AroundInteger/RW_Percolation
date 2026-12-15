@@ -30,11 +30,12 @@ end
 
 function stage1_registry_verify_hash(pkg, row)
 c = stage1_add_idx_checksum(pkg);
-href = row.add_idx_hash;
-if abs(c - href) > 1
+href = uint64(int64(round(double(row.add_idx_hash))));
+if ~isequal(c, href)
     error('stage1:registryHash', ...
-        'add_idx_hash mismatch: got %.17g, registry %.17g (L=%d kappa=%g replica=%d)', ...
-        c, href, row.L, row.kappa, row.replica);
+        'add_idx_hash mismatch: got %s, registry %s (L=%d kappa=%g replica=%d)', ...
+        stage1_add_idx_checksum_str(c), stage1_add_idx_checksum_str(href), ...
+        row.L, row.kappa, row.replica);
 end
 end
 

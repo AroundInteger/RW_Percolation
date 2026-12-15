@@ -36,4 +36,7 @@ if opts.save_pkg && ~isempty(opts.mat_dir)
 else
     row.pkg_mat = '';
 end
+
+normed = stage1_registry_normalize_rows(row, stage1_registry_columns());
+row = normed(1);
 end
