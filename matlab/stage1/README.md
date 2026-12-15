@@ -76,7 +76,9 @@ stage1_walk_conv('L_list', 100, 'kappa_list', 0, 'replicas', 1:8, ...
 
 (First argument is **not** a mode unless it is `full`, `quick`, or `test`.)
 
-**Per-task wall time (MATLAB, one worker, NW=1000, T\_sim=10⁶):** walk ≈ **70 s** (≈7 s per 10⁵ steps). Void cluster labelling is **one O(L³) BFS** (`stage1_void_cluster_info`); expect ≈ **0.5–3 s** at L=100 and ≈ **2–10 s** at L=200 (order-of-magnitude; was minutes with the old per-cluster `torus_wraps_6` loop). Plus registry lattice load / `kappa_lattice_at_p` (typically a few seconds). **≈75–85 s** per task at L=100, **≈80–95 s** at L=200 → **672 tasks on 16 workers ≈ 1–1.2 h** for run (A). Use `stage1_walk_bench_one(L, NW, T_sim)` for a local breakdown (label + tag + walk).
+**Memory:** Each worker loads one cached lattice (`output/lattice_cache/`, built **once per (L,κ,replica)** before walk tasks). Measured on M3 Max / 64 GB: **~3.2 GB peak RSS per worker** at L=200 with `lattice_from_registry` (one copy of `add_idx`). Avoid rebuilding the lattice per `p` — the driver pre-builds caches serially, then workers only `load` + `kappa_lattice_at_p`. For **64 GB RAM**, use **`n_workers` ≤ 12** (16 workers can force heavy swap). Optional: `'max_mem_gb', 64` warns if `n_workers×3.2` exceeds the budget.
+
+**Per-task wall time (MATLAB, one worker, NW=1000, T\_sim=10⁶):** walk ≈ **70 s**; labelling ≈ **0.5 s**; **cache load** ≈ **1–5 s** at L=200 (vs **~60 s** regrowth). **≈75–85 s** per task at L=100/200 → **672 tasks on 12 workers ≈ 1.3–1.5 h** for run (A). `stage1_walk_bench_one(L, NW, T_sim)` reports label + tag + walk; lattice cache timing is in CI (`lattice cache L=… rebuild vs load`).
 
 Analysis:
 

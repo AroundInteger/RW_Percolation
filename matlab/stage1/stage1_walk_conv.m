@@ -7,7 +7,8 @@ defaults = struct('mode', 'full', 'L', 100, 'L_list', [], 'kappa_list', [0, 0.6,
     'wait', [20, 5], 'WAIT', [], 'n_tsample', 150, 'p_list', [], ...
     'p_window', 0.06, 'p_step', 0.005, 'p_anchor_offsets', [], ...
     'p_void_min', 0.02, 'p_cap', 0.995, 'lattice_registry', '', 'walk_registry', '', ...
-    'msd_dir', '', 'n_workers', 0, 'tag_mode', 'class3');
+    'msd_dir', '', 'n_workers', 0, 'tag_mode', 'class3', 'lattice_cache_dir', '', ...
+    'max_mem_gb', [], 'prebuild_lattice_cache', true);
 
 args = varargin;
 known_modes = {'full', 'quick', 'test'};
@@ -36,6 +37,18 @@ if isempty(opts.msd_dir)
 end
 if ~exist(opts.msd_dir, 'dir')
     mkdir(opts.msd_dir);
+end
+if isempty(opts.lattice_cache_dir)
+    opts.lattice_cache_dir = fullfile(out_dir, 'lattice_cache');
+end
+if ~isempty(opts.max_mem_gb) && opts.n_workers > 0
+    est_per_worker_gb = 3.2;
+    need = opts.n_workers * est_per_worker_gb;
+    if need > opts.max_mem_gb
+        warning('stage1:walkMem', ...
+            ['Requested %d workers (~%.1f GB/worker at L=200) exceed max_mem_gb=%.1f; ' ...
+            'reduce n_workers or raise swap risk.'], opts.n_workers, est_per_worker_gb, opts.max_mem_gb);
+    end
 end
 
 if isempty(opts.L_list)
@@ -103,6 +116,22 @@ for iL = 1:numel(opts.L_list)
             p = p_list(pj);
             key = stage1_walk_registry_row_key(r.L, r.kappa, r.replica, p, opts.NW, ...
                 opts.T_sim, opts.wait, opts.n_tsample, opts.tag_mode);
+            wait = opts.wait(:)';
+            meta = struct('L', r.L, 'kappa', r.kappa, 'replica', r.replica, 'p', p, ...
+                'NW', opts.NW, 'T_sim', opts.T_sim, 'wait', wait, 'n_tsample', opts.n_tsample);
+            mat_path = stage1_walk_out_path(opts.msd_dir, meta);
+            if stage1_walk_output_ok(mat_path)
+                if ~isKey(done, key)
+                    tsk.lat_row = r;
+                    tsk.p = p;
+                    tsk.p_index = pj;
+                    tsk.pc_geom = pc;
+                    row = stage1_walk_registry_row_from_mat(tsk, opts, mat_path);
+                    stage1_walk_registry_append_one(opts.walk_registry, row, walk_cols);
+                    done(key) = true;
+                end
+                continue;
+            end
             if isKey(done, key)
                 continue;
             end
@@ -127,6 +156,11 @@ if n_tasks == 0
     return;
 end
 
+if opts.prebuild_lattice_cache
+    lat_rows = stage1_tasks_unique_lat_rows(tasks);
+    stage1_lattice_cache_prebuild(opts.lattice_cache_dir, lat_rows);
+end
+
 pool = stage1_geom_fss_pool(opts.n_workers);
 use_pf = ~isempty(pool) && (exist('parfeval', 'builtin') == 5 || exist('parfeval', 'file') == 2);
 t_run = tic;
@@ -147,9 +181,7 @@ if use_pf
             [slot, result] = fetchNext(futures);
             ti = task_ids(slot);
             k_done = k_done + 1;
-            if ~isempty(result.row)
-                stage1_walk_registry_append_one(opts.walk_registry, result.row, walk_cols);
-            end
+            done = stage1_walk_registry_commit(result, opts.walk_registry, walk_cols, done);
             tr = tasks(ti);
             stage1_log_flush(['walk %d/%d L=%d k=%.3g rep=%d p=%.4f walk %.1fs ' ...
                 'el %.1fs'], k_done, n_tasks, tr.lat_row.L, tr.lat_row.kappa, ...
@@ -170,9 +202,7 @@ else
     for ti = 1:n_tasks
         result = stage1_walk_conv_build_task(tasks(ti), opts);
         k_done = k_done + 1;
-        if ~isempty(result.row)
-            stage1_walk_registry_append_one(opts.walk_registry, result.row, walk_cols);
-        end
+        done = stage1_walk_registry_commit(result, opts.walk_registry, walk_cols, done);
         tr = tasks(ti);
         stage1_log_flush('walk %d/%d L=%d k=%.3g rep=%d p=%.4f walk %.1fs el %.1fs', ...
             k_done, n_tasks, tr.lat_row.L, tr.lat_row.kappa, tr.lat_row.replica, tr.p, ...

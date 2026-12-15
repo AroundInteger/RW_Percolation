@@ -3,6 +3,9 @@ function stage1_walk_ci_tests()
 stage1_test_void_wrap_clusters();
 stage1_test_void_cluster_equiv_legacy();
 stage1_test_void_cluster_label_perf();
+stage1_test_lattice_cache_roundtrip();
+stage1_test_lattice_cache_hash_mismatch();
+stage1_test_walk_resume_no_duplicate();
 stage1_test_walk_conv_l_list_first();
 stage1_test_walk_blind_ant();
 stage1_test_registry_key_unique();
@@ -158,6 +161,136 @@ if ~stage1_is_octave()
         fprintf('void_cluster_info L=%d label time %.3f s (MATLAB CI)\n', Lbig, toc(t0));
     end
 end
+end
+
+function stage1_test_lattice_cache_roundtrip()
+here = fileparts(mfilename('fullpath'));
+cache_dir = fullfile(here, 'output', 'ci_cache_roundtrip');
+if exist(cache_dir, 'dir')
+    rmdir(cache_dir, 's');
+end
+row = stage1_ci_lattice_registry_row(20, 0.6, 1);
+[stream, ~] = stage1_rand_stream(row.seed);
+t0 = tic;
+pkg0 = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
+t_rebuild = toc(t0);
+stage1_lattice_cache_save(cache_dir, row, pkg0);
+t0 = tic;
+pkg1 = stage1_lattice_cache_load(cache_dir, row, 'verify_hash', true);
+t_load = toc(t0);
+fprintf('lattice cache L=%d: rebuild %.3fs load %.3fs speedup %.1fx\n', ...
+    row.L, t_rebuild, t_load, t_rebuild / max(t_load, 1e-6));
+if ~isequal(int32(pkg0.add_idx), int32(pkg1.add_idx))
+    error('cacheRoundtrip:add_idx', 'add_idx mismatch after cache');
+end
+pkg_ref = lattice_from_registry(row, 'verify_hash', true, 'prefer_mat', false);
+for p = [0.35, 0.55, 0.69, 0.82]
+    a = kappa_lattice_at_p(pkg0, p);
+    b = kappa_lattice_at_p(pkg1, p);
+    c = kappa_lattice_at_p(pkg_ref, p);
+    if ~isequal(a, b) || ~isequal(a, c)
+        error('cacheRoundtrip:occ', 'Occupancy mismatch at p=%.2f', p);
+    end
+end
+end
+
+function stage1_test_lattice_cache_hash_mismatch()
+here = fileparts(mfilename('fullpath'));
+cache_dir = fullfile(here, 'output', 'ci_cache_hash');
+if exist(cache_dir, 'dir')
+    rmdir(cache_dir, 's');
+end
+row = stage1_ci_lattice_registry_row(16, 0.6, 1);
+[stream, ~] = stage1_rand_stream(row.seed);
+pkg = kappa_lattice_pbc(row.L, row.kappa, row.seed, row.p_max, stream);
+stage1_lattice_cache_save(cache_dir, row, pkg);
+fpath = stage1_lattice_cache_path(cache_dir, row);
+pkg = load(fpath, 'pkg');
+pkg = pkg.pkg;
+pkg.add_idx(1) = pkg.add_idx(1) + int32(1);
+save(fpath, 'pkg');
+failed = false;
+try
+    stage1_lattice_cache_load(cache_dir, row, 'verify_hash', true);
+catch
+    failed = true;
+end
+if ~failed
+    error('cacheHash:miss', 'Expected hash mismatch to error');
+end
+end
+
+function stage1_test_walk_resume_no_duplicate()
+here = fileparts(mfilename('fullpath'));
+lat_reg = fullfile(here, 'output', 'ci_resume_lattice.csv');
+walk_reg = fullfile(here, 'output', 'ci_resume_walk.csv');
+msd_dir = fullfile(here, 'output', 'ci_resume_msd');
+cache_dir = fullfile(here, 'output', 'ci_resume_cache');
+for f = {lat_reg, walk_reg}
+    if exist(f{1}, 'file')
+        delete(f{1});
+    end
+end
+if exist(msd_dir, 'dir')
+    rmdir(msd_dir, 's');
+end
+if exist(cache_dir, 'dir')
+    rmdir(cache_dir, 's');
+end
+stage1_ci_write_lat_registry(lat_reg, 20, 0.6, 1);
+stage1_walk_conv('test', 'lattice_registry', lat_reg, 'walk_registry', walk_reg, ...
+    'msd_dir', msd_dir, 'lattice_cache_dir', cache_dir, 'n_workers', 0);
+n1 = stage1_csv_line_count(walk_reg);
+if n1 < 1
+    error('resume:n1', 'Expected walk registry rows after first run');
+end
+delete(walk_reg);
+stage1_walk_conv('test', 'lattice_registry', lat_reg, 'walk_registry', walk_reg, ...
+    'msd_dir', msd_dir, 'lattice_cache_dir', cache_dir, 'n_workers', 0);
+n2 = stage1_csv_line_count(walk_reg);
+if n2 ~= n1
+    error('resume:n2', 'Resume sync expected %d rows got %d', n1, n2);
+end
+stage1_walk_conv('test', 'lattice_registry', lat_reg, 'walk_registry', walk_reg, ...
+    'msd_dir', msd_dir, 'lattice_cache_dir', cache_dir, 'n_workers', 0);
+n3 = stage1_csv_line_count(walk_reg);
+if n3 ~= n1
+    error('resume:n3', 'Third run duplicated rows (%d vs %d)', n3, n1);
+end
+end
+
+function row = stage1_ci_lattice_registry_row(L, kappa, replica)
+seed = stage1_lattice_seed(L, replica);
+row = struct('L', L, 'kappa', kappa, 'replica', replica, 'seed', seed, ...
+    'p_max', 0.995, 'add_idx_hash', '');
+[stream, ~] = stage1_rand_stream(seed);
+pkg = kappa_lattice_pbc(L, kappa, seed, row.p_max, stream);
+row.add_idx_hash = stage1_add_idx_checksum_str(stage1_add_idx_checksum(pkg));
+end
+
+function stage1_ci_write_lat_registry(path, L, kappa, replica)
+row = stage1_ci_lattice_registry_row(L, kappa, replica);
+[stream, rt] = stage1_rand_stream(row.seed);
+pkg = kappa_lattice_pbc(L, kappa, row.seed, row.p_max, stream);
+pkg.rng_type = rt;
+thr = stage1_registry_thresholds(pkg);
+opts = struct('p_max', row.p_max, 'git_commit', 'ci', 'save_pkg', false, 'mat_dir', '');
+full = stage1_registry_row_from_parts(L, kappa, replica, pkg, thr, opts);
+stage1_registry_append_one(path, full);
+end
+
+function n = stage1_csv_line_count(path)
+if ~exist(path, 'file')
+    n = 0;
+    return;
+end
+fid = fopen(path, 'r');
+n = 0;
+while ischar(fgetl(fid))
+    n = n + 1;
+end
+fclose(fid);
+n = max(0, n - 1);
 end
 
 function stage1_test_walk_conv_l_list_first()
