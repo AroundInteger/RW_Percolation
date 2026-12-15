@@ -43,11 +43,15 @@ for i = 1:n
     for j = 1:min(numel(parts), numel(cols))
         name = cols{j};
         raw = strtrim(parts{j});
-        num = str2double(raw);
-        if ~isnan(num) && ~isempty(raw)
-            rows(i).(name) = num;
-        else
+        if strcmp(name, 'add_idx_hash')
             rows(i).(name) = raw;
+        else
+            num = str2double(raw);
+            if ~isnan(num) && ~isempty(raw)
+                rows(i).(name) = num;
+            else
+                rows(i).(name) = raw;
+            end
         end
     end
     k = stage1_registry_row_key(rows(i).L, rows(i).kappa, rows(i).replica);

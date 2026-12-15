@@ -19,22 +19,9 @@ fprintf(fid, '%s\n', strjoin(fn, ','));
 for i = 1:numel(rows)
     parts = cell(1, numel(fn));
     for j = 1:numel(fn)
-        parts{j} = csv_scalar(rows(i).(fn{j}));
+        parts{j} = stage1_csv_scalar(rows(i).(fn{j}));
     end
     fprintf(fid, '%s\n', strjoin(parts, ','));
 end
 fclose(fid);
-end
-
-function s = csv_scalar(v)
-if islogical(v)
-    v = double(v);
-end
-if isnumeric(v)
-    s = num2str(v, '%.17g');
-elseif ischar(v)
-    s = v;
-else
-    s = char(string(v));
-end
 end

@@ -32,7 +32,8 @@ Each build uses `RandStream('Threefry')` (or `mrg32k3a`) via `stage1_rand_stream
 ```matlab
 parpool('local', 16);
 stage1_geom_fss('quick');          % smoke → output/lattice_registry.csv
-stage1_geom_fss;                   % L = 50:100:400, κ ∈ {0,0.6,0.95,1}, R = 8 replicas
+stage1_geom_fss('full');            % incremental parfeval; largest L first
+stage1_geom_fss('full', 'L_list', [400], 'n_workers', 6);
 stage1_geom_fss('SaveAddIdx', true); % also save pkg mats (~32 MB per L=200 lattice)
 pkg = lattice_from_registry(row);  % verify add_idx_hash
 ```
@@ -43,7 +44,7 @@ Analysis:
 python3 matlab/stage1/analyze_geom_fss.py --dir matlab/stage1/output
 ```
 
-Registry columns: `L`, `kappa`, `replica`, `seed`, `rng_type`, `git_commit`, `p_max`, `p_cap`, `n_built`, `add_idx_hash`, site-resolved `n_*` / `p_*` for torus occ-wrap, void-wrap loss, open spans (x,y,z, any, all).
+Registry columns: `L`, `kappa`, `replica`, `seed`, `rng_type`, `git_commit`, `p_max`, `p_cap`, `n_built`, `add_idx_hash` (**decimal string**, uint64-safe), site-resolved `n_*` / `p_*` for torus occ-wrap, void-wrap loss, open spans (x,y,z, any, all). Rows append **per completed task** (safe to kill / resume).
 
 ## Run order (MATLAB + `parpool` ≈ 16 workers)
 
