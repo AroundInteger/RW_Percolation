@@ -1,15 +1,13 @@
 function stage1_walk_conv(varargin)
-%STAGE1_WALK_CONV  Walk gel-point convergence from lattice_registry rows.
-%
-%   stage1_walk_conv('test'|'quick'|'full', 'n_workers', N, ...)
-
+%STAGE1_WALK_CONV  Cluster-tagged walks from lattice_registry rows.
 setup_stage1_path();
 
-defaults = struct('mode', 'full', 'L', 100, 'kappa_list', [0, 0.6, 0.95, 1], ...
-    'replicas', 1:8, 'NW', 2000, 'LW_list', [1e4, 4e4, 1.6e5, 6.4e5], ...
-    'WAIT', [20, 5], 'p_void_min', 0.02, 'p_cap', 0.995, ...
-    'lattice_registry', '', 'walk_registry', '', 'msd_dir', '', ...
-    'n_workers', 0, 'use_p_grid', true);
+defaults = struct('mode', 'full', 'L', 100, 'L_list', [], 'kappa_list', [0, 0.6, 0.95, 1], ...
+    'replicas', 1:8, 'NW', 2000, 'LW_list', [1e4, 4e4, 1.6e5, 6.4e5], 'T_sim', [], ...
+    'wait', [20, 5], 'WAIT', [], 'n_tsample', 150, 'p_list', [], ...
+    'p_window', 0.06, 'p_step', 0.005, 'p_anchor_offsets', [], ...
+    'p_void_min', 0.02, 'p_cap', 0.995, 'lattice_registry', '', 'walk_registry', '', ...
+    'msd_dir', '', 'n_workers', 0, 'tag_mode', 'class3');
 
 args = varargin;
 if ~isempty(args) && (ischar(args{1}) || isstring(args{1})) && isempty(strfind(char(args{1}), '='))
@@ -17,6 +15,9 @@ if ~isempty(args) && (ischar(args{1}) || isstring(args{1})) && isempty(strfind(c
     args(1) = [];
 end
 opts = stage1_parse_nv(args, defaults);
+if ~isempty(opts.WAIT)
+    opts.wait = opts.WAIT;
+end
 
 here = fileparts(mfilename('fullpath'));
 out_dir = fullfile(here, 'output');
@@ -33,65 +34,80 @@ if ~exist(opts.msd_dir, 'dir')
     mkdir(opts.msd_dir);
 end
 
+if isempty(opts.L_list)
+    opts.L_list = opts.L;
+end
+opts.L_list = opts.L_list(:)';
+
 switch opts.mode
     case 'test'
-        opts.L = 20;
+        opts.L_list = 20;
         opts.kappa_list = 0.6;
         opts.replicas = 1;
         opts.NW = 24;
-        opts.LW_list = [400, 800];
-        opts.T_sim = round(max(opts.LW_list) / 10);
+        opts.T_sim = 800;
+        opts.n_tsample = 40;
+        opts.p_window = 0.06;
+        opts.p_step = 0.02;
     case 'quick'
-        opts.L = min(opts.L, 40);
         opts.replicas = min(opts.replicas, 2);
         opts.NW = min(opts.NW, 120);
-        opts.LW_list = [2000, 8000];
-        opts.T_sim = round(max(opts.LW_list) / 10);
+        if isempty(opts.T_sim)
+            opts.T_sim = 8000;
+        end
+        opts.n_tsample = min(opts.n_tsample, 60);
+        opts.p_window = min(opts.p_window, 0.04);
+        opts.p_step = max(opts.p_step, 0.01);
     otherwise
-        opts.T_sim = round(max(opts.LW_list) / 10);
+        if isempty(opts.T_sim)
+            opts.T_sim = round(max(opts.LW_list) / 10);
+        end
 end
 
 opts.do_assert = strcmp(opts.mode, 'test');
 opts.git_commit = stage1_git_head();
-walk_cols = stage1_walk_registry_columns(opts.LW_list);
+walk_cols = stage1_walk_registry_columns();
 done = stage1_walk_registry_keys(opts.walk_registry);
 
 lat_rows = stage1_registry_read_rows(opts.lattice_registry);
 tasks = struct('lat_row', {}, 'p', {}, 'p_index', {}, 'pc_geom', {});
-for i = 1:numel(lat_rows)
-    r = lat_rows(i);
-    if r.L ~= opts.L
-        continue;
-    end
-    if ~any(abs(r.kappa - opts.kappa_list(:)) < 1e-9)
-        continue;
-    end
-    if ~ismember(r.replica, opts.replicas)
-        continue;
-    end
-    pc = stage1_registry_mean_void_pc(opts.lattice_registry, opts.L, r.kappa);
-    if isnan(pc) && isfield(r, 'p_void_wrap')
-        pc = r.p_void_wrap;
-    end
-    if isnan(pc)
-        continue;
-    end
-    if opts.use_p_grid
-        p_list = stage1_walk_p_grid(pc, 'p_cap', opts.p_cap, 'p_void_min', opts.p_void_min);
-    else
-        p_list = pc;
-    end
-    for pj = 1:numel(p_list)
-        p = p_list(pj);
-        key = stage1_walk_registry_row_key(r.L, r.kappa, r.replica, p);
-        if isKey(done, key)
+for iL = 1:numel(opts.L_list)
+    Ltar = opts.L_list(iL);
+    for i = 1:numel(lat_rows)
+        r = lat_rows(i);
+        if r.L ~= Ltar
             continue;
         end
-        t.lat_row = r;
-        t.p = p;
-        t.p_index = pj;
-        t.pc_geom = pc;
-        tasks(end + 1) = t; %#ok<AGROW>
+        if ~any(abs(r.kappa - opts.kappa_list(:)) < 1e-9)
+            continue;
+        end
+        if ~ismember(r.replica, opts.replicas)
+            continue;
+        end
+        pc = stage1_registry_mean_void_pc(opts.lattice_registry, Ltar, r.kappa);
+        if isnan(pc) && isfield(r, 'p_void_wrap')
+            pc = r.p_void_wrap;
+        end
+        if isnan(pc)
+            continue;
+        end
+        popts = struct('p_list', opts.p_list, 'p_cap', opts.p_cap, ...
+            'p_void_min', opts.p_void_min, 'p_window', opts.p_window, ...
+            'p_step', opts.p_step, 'p_anchor_offsets', opts.p_anchor_offsets);
+        p_list = stage1_walk_p_list(pc, popts);
+        for pj = 1:numel(p_list)
+            p = p_list(pj);
+            key = stage1_walk_registry_row_key(r.L, r.kappa, r.replica, p, opts.NW, ...
+                opts.T_sim, opts.wait, opts.n_tsample, opts.tag_mode);
+            if isKey(done, key)
+                continue;
+            end
+            t.lat_row = r;
+            t.p = p;
+            t.p_index = pj;
+            t.pc_geom = pc;
+            tasks(end + 1) = t; %#ok<AGROW>
+        end
     end
 end
 
@@ -102,7 +118,7 @@ if ~isempty(tasks)
 end
 
 n_tasks = numel(tasks);
-stage1_log_flush('=== stage1_walk_conv(%s): %d tasks L=%d', opts.mode, n_tasks, opts.L);
+stage1_log_flush('=== stage1_walk_conv(%s): %d tasks', opts.mode, n_tasks);
 if n_tasks == 0
     return;
 end
@@ -132,8 +148,8 @@ if use_pf
             end
             tr = tasks(ti);
             stage1_log_flush(['walk %d/%d L=%d k=%.3g rep=%d p=%.4f walk %.1fs ' ...
-                'tot %.1fs el %.1fs'], k_done, n_tasks, tr.lat_row.L, tr.lat_row.kappa, ...
-                tr.lat_row.replica, tr.p, result.walk_s, result.total_s, toc(t_run));
+                'el %.1fs'], k_done, n_tasks, tr.lat_row.L, tr.lat_row.kappa, ...
+                tr.lat_row.replica, tr.p, result.walk_s, toc(t_run));
             if qi <= n_tasks
                 futures(slot) = parfeval(pool, @stage1_walk_conv_build_task, 1, tasks(qi), opts);
                 task_ids(slot) = qi;
@@ -153,9 +169,9 @@ else
         if ~isempty(result.row)
             stage1_walk_registry_append_one(opts.walk_registry, result.row, walk_cols);
         end
-        r = tasks(ti);
+        tr = tasks(ti);
         stage1_log_flush('walk %d/%d L=%d k=%.3g rep=%d p=%.4f walk %.1fs el %.1fs', ...
-            k_done, n_tasks, r.lat_row.L, r.lat_row.kappa, r.lat_row.replica, r.p, ...
+            k_done, n_tasks, tr.lat_row.L, tr.lat_row.kappa, tr.lat_row.replica, tr.p, ...
             result.walk_s, toc(t_run));
     end
 end

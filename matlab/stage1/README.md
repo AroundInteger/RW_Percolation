@@ -46,20 +46,44 @@ Analysis:
 python3 matlab/stage1/analyze_geom_fss.py --dir matlab/stage1/output
 ```
 
-## Walk convergence (`stage1_walk_conv`)
+## Walk separatrix (`stage1_walk_conv`)
 
-Uses **`lattice_registry.csv`** rows only (`lattice_from_registry`, hash verified). Incremental **`walk_registry.csv`** + per-task MSD mats under `output/walk_msd/`.
+Uses **`lattice_registry.csv`** rows only (`lattice_from_registry`, hash verified). Incremental **`walk_registry.csv`** with a resume key that includes **`NW`, `T_sim`, `wait`, `n_tsample`, `tag_mode`**. One **`.mat` per task** under `msd_dir` with log-spaced `t_samples` and per-class (`all` / wrapping-start / finite-start) sums of `r²`, `r⁴`, and counts (no trajectories).
+
+Options (high level): explicit **`T_sim`** (default `max(LW_list)/10`); **`wait=[mu sigma]`** (`[0 0]` = blind-ant control, no trapping); **`p_list`** or **`p_window` + `p_step` + `p_anchor_offsets`** about each κ’s registry-mean void threshold; **`n_tsample`** (default 150); **`L_list`** vector.
 
 ```matlab
 stage1_walk_conv('quick', 'n_workers', 8);
-stage1_walk_conv('full', 'L', 100, 'n_workers', 16);
 ```
+
+**Production (long runs — do not start casually):**
+
+```matlab
+% (A) Trapping walk, separatrix grid
+stage1_walk_conv('L_list', [100, 200], 'kappa_list', [0, 0.6], 'replicas', 1:8, ...
+    'NW', 1000, 'T_sim', 1e6, 'p_window', 0.02, 'p_step', 0.0025, ...
+    'p_anchor_offsets', [-0.06, -0.04, 0.04, 0.06], ...
+    'walk_registry', 'output/walk_registry_long.csv', 'msd_dir', 'output/walk_long', ...
+    'n_workers', 16);
+
+% (B) Blind-ant control (same lattice/p grid, separate registry/output)
+stage1_walk_conv('L_list', 100, 'kappa_list', 0, 'replicas', 1:8, ...
+    'NW', 1000, 'T_sim', 1e6, 'wait', [0, 0], 'p_window', 0.02, 'p_step', 0.0025, ...
+    'p_anchor_offsets', [-0.06, -0.04, 0.04, 0.06], ...
+    'walk_registry', 'output/walk_registry_blind.csv', 'msd_dir', 'output/walk_blind', ...
+    'n_workers', 16);
+```
+
+Analysis:
 
 ```bash
-python3 matlab/stage1/analyze_walk_conv.py --dir matlab/stage1/output
+python3 matlab/stage1/analyze_walk_separatrix.py \
+  --walk matlab/stage1/output/walk_registry_long.csv \
+  --msd-dir matlab/stage1/output/walk_long \
+  --out matlab/stage1/output/separatrix
 ```
 
-Walk criterion: **`alpha(p)` crosses below 0.5** (same as `analyze_stage1.py`). `run_void_walkers` / deprecated `stage1_run` walk arm expect **`bw` = occupied** lattice (void hops on `~bw`).
+Legacy fixed-window gel-point script (older registry columns): `analyze_walk_conv.py`. Physics: local **`α(t) = d ln⟨r²⟩/d ln t`** and drift-zero in **`p`** (not α=0.5 at fixed LW). `run_void_walkers` / deprecated `stage1_run` walk arm expect **`bw` = occupied** lattice (void hops on `~bw`).
 
 Registry columns: `L`, `kappa`, `replica`, `seed`, `rng_type`, `git_commit`, `p_max`, `p_cap`, `n_built`, `add_idx_hash` (**decimal string**, uint64-safe), site-resolved `n_*` / `p_*` for torus occ-wrap, void-wrap loss, open spans (x,y,z, any, all). Rows append **per completed task** (safe to kill / resume).
 

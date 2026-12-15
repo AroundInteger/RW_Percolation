@@ -18,6 +18,7 @@ X = Y;
 flg = 0;
 spc = 0;
 wt = WAIT(:)';
+blind = (numel(wt) >= 2) && abs(wt(1)) < 1e-12 && abs(wt(2)) < 1e-12;
 
 for ii = 2:LW
     xyz0 = Y(ii - 1, :);
@@ -41,6 +42,9 @@ for ii = 2:LW
         if ~bw_occ(xn, yn, zn)
             Y(ii, :) = [xn, yn, zn];
             X(ii, :) = [xp, yp, zp];
+        elseif blind
+            Y(ii, :) = Y(ii - 1, :);
+            X(ii, :) = X(ii - 1, :);
         else
             Y(ii, :) = Y(ii - 1, :);
             X(ii, :) = X(ii - 1, :);
