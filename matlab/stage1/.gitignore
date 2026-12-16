@@ -1,0 +1,9 @@
+octave-workspace
+output/lattice_registry.csv
+output/registry_pkgs/
+output/geom_fss_*.csv
+output/walk_registry.csv
+output/ci_*.csv
+output/walk_msd/
+output/walk_*.csv
+output/walk_conv_summary.txt
