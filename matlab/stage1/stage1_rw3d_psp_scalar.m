@@ -1,15 +1,28 @@
-function [Y, X] = stage1_rw3d_psp_scalar(bw_occ, LW, L, xyz0, WAIT, stream)
+function [Y, X] = stage1_rw3d_psp_scalar(bw_occ, LW, L, xyz0, WAIT, stream, dir_chunk)
 %STAGE1_RW3D_PSP_SCALAR  Same dynamics as RW3D_P_SP; bw_occ is OCCUPIED (move on ~bw).
 %
-%   Uses RandStream (or global rng when stream empty). Y is wrapped; X unwrapped.
+%   Direction uniforms are drawn in chunks (default 1e6) as uint8-equivalent
+%   ceil(u*6), matching rand(stream, LW, 1) stream order. Optional 7th argument
+%   dir_chunk overrides chunk size.
 
 if nargin < 6
     stream = [];
 end
-if isempty(stream)
-    r = ceil(rand(LW, 1) * 6);
-else
-    r = ceil(rand(stream, LW, 1) * 6);
+if nargin < 7 || isempty(dir_chunk)
+    dir_chunk = 1e6;
+end
+dir_chunk = max(1, round(dir_chunk));
+
+r = zeros(LW, 1);
+pos = 1;
+while pos <= LW
+    n = min(dir_chunk, LW - pos + 1);
+    if isempty(stream)
+        r(pos:pos + n - 1) = ceil(rand(n, 1) * 6);
+    else
+        r(pos:pos + n - 1) = ceil(rand(stream, n, 1) * 6);
+    end
+    pos = pos + n;
 end
 
 Y = zeros(LW, 3);

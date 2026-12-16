@@ -1,5 +1,23 @@
-function out = stage1_rw3d_psp_accumulate(bw_occ, T, L, starts, tags, t_samples, WAIT, stream)
-%STAGE1_RW3D_PSP_ACCUMULATE  Log-sampled MSD moments; O(NW) memory.
+function out = stage1_rw3d_psp_accumulate(bw_occ, T, L, starts, tags, t_samples, WAIT, stream, dir_chunk)
+%STAGE1_RW3D_PSP_ACCUMULATE  Log-sampled MSD moments; O(NW) walker state.
+%
+%   Move directions are drawn in time chunks (default 1e6 steps) as uint8
+%   arrays of size (chunk_len x NW), not T-by-NW double. Within a chunk,
+%   directions use the same RandStream order as rand(stream, chunk_len, NW)
+%   (column-major). Waits (stage1_norm_wait) run inside the time loop.
+%
+%   For T <= dir_chunk (one chunk), stream use matches the pre-chunked code:
+%   all chunk direction uniforms first, then wait normals during the loop —
+%   bit-identical to building rmat = ceil(rand(stream,T,NW)*6) upfront.
+%
+%   For T > dir_chunk, waits are interleaved between chunks (statistically
+%   equivalent; not bit-identical to a single upfront rmat). Optional 9th
+%   argument dir_chunk overrides chunk length (tests).
+
+if nargin < 9 || isempty(dir_chunk)
+    dir_chunk = 1e6;
+end
+dir_chunk = max(1, round(dir_chunk));
 
 starts = reshape(starts, [], 3);
 NW = size(starts, 1);
@@ -8,12 +26,6 @@ if ~islogical(bw_occ)
 end
 blind = abs(WAIT(1)) < 1e-12 && abs(WAIT(2)) < 1e-12;
 wt = WAIT(:)';
-
-if isempty(stream)
-    rmat = ceil(rand(T, NW) * 6);
-else
-    rmat = ceil(rand(stream, T, NW) * 6);
-end
 
 Yx = double(starts(:, 1)); Yy = double(starts(:, 2)); Yz = double(starts(:, 3));
 Xx = Yx; Xy = Yy; Xz = Yz;
@@ -31,55 +43,71 @@ if ns >= 1 && t_samples(1) == 0
     ix_s = sample_moments(ix_s);
 end
 
-for ii = 2:T
-    was_flg = flg;
-    active = ~was_flg;
-    di = rmat(ii, :).';
+t_base = 1;
+while t_base <= T
+    t_end = min(T, t_base + dir_chunk - 1);
+    nrows = t_end - t_base + 1;
+    rchunk = zeros(nrows, NW, 'uint8');
+    for j = 1:NW
+        if isempty(stream)
+            u = rand(nrows, 1);
+        else
+            u = rand(stream, nrows, 1);
+        end
+        rchunk(:, j) = uint8(ceil(u * 6));
+    end
+    for ii = max(2, t_base):t_end
+        was_flg = flg;
+        active = ~was_flg;
+        loc = ii - t_base + 1;
+        di = double(rchunk(loc, :)).';
 
-    xn = Yx; yn = Yy; zn = Yz;
-    xp = Xx; yp = Xy; zp = Xz;
-    xn2 = xn; yn2 = yn; zn2 = zn;
-    xp2 = xp; yp2 = yp; zp2 = zp;
+        xn = Yx; yn = Yy; zn = Yz;
+        xp = Xx; yp = Xy; zp = Xz;
+        xn2 = xn; yn2 = yn; zn2 = zn;
+        xp2 = xp; yp2 = yp; zp2 = zp;
 
-    m = active & (di == 1); xn2(m) = xn(m) + 1; xp2(m) = xp(m) + 1;
-    m = active & (di == 2); yn2(m) = yn(m) + 1; yp2(m) = yp(m) + 1;
-    m = active & (di == 3); zn2(m) = zn(m) + 1; zp2(m) = zp(m) + 1;
-    m = active & (di == 4); xn2(m) = xn(m) - 1; xp2(m) = xp(m) - 1;
-    m = active & (di == 5); yn2(m) = yn(m) - 1; yp2(m) = yp(m) - 1;
-    m = active & (di == 6); zn2(m) = zn(m) - 1; zp2(m) = zp(m) - 1;
+        m = active & (di == 1); xn2(m) = xn(m) + 1; xp2(m) = xp(m) + 1;
+        m = active & (di == 2); yn2(m) = yn(m) + 1; yp2(m) = yp(m) + 1;
+        m = active & (di == 3); zn2(m) = zn(m) + 1; zp2(m) = zp(m) + 1;
+        m = active & (di == 4); xn2(m) = xn(m) - 1; xp2(m) = xp(m) - 1;
+        m = active & (di == 5); yn2(m) = yn(m) - 1; yp2(m) = yp(m) - 1;
+        m = active & (di == 6); zn2(m) = zn(m) - 1; zp2(m) = zp(m) - 1;
 
-    xn2 = mod(xn2 - 1, L) + 1;
-    yn2 = mod(yn2 - 1, L) + 1;
-    zn2 = mod(zn2 - 1, L) + 1;
+        xn2 = mod(xn2 - 1, L) + 1;
+        yn2 = mod(yn2 - 1, L) + 1;
+        zn2 = mod(zn2 - 1, L) + 1;
 
-    lin = sub2ind([L, L, L], xn2, yn2, zn2);
-    blocked = active & bw_occ(lin);
-    moved = active & ~blocked;
+        lin = sub2ind([L, L, L], xn2, yn2, zn2);
+        blocked = active & bw_occ(lin);
+        moved = active & ~blocked;
 
-    Yx = xn; Yy = yn; Yz = zn;
-    Xx = xp; Xy = yp; Xz = zp;
-    Yx(moved) = xn2(moved); Yy(moved) = yn2(moved); Yz(moved) = zn2(moved);
-    Xx(moved) = xp2(moved); Xy(moved) = yp2(moved); Xz(moved) = zp2(moved);
+        Yx = xn; Yy = yn; Yz = zn;
+        Xx = xp; Xy = yp; Xz = zp;
+        Yx(moved) = xn2(moved); Yy(moved) = yn2(moved); Yz(moved) = zn2(moved);
+        Xx(moved) = xp2(moved); Xy(moved) = yp2(moved); Xz(moved) = zp2(moved);
 
-    if any(blocked) && ~blind
-        flg(blocked) = true;
-        spc(blocked) = 0;
-        for jb = find(blocked).'
-            WT(jb) = ceil(abs(stage1_norm_wait(stream, wt(1), wt(2))));
+        if any(blocked) && ~blind
+            flg(blocked) = true;
+            spc(blocked) = 0;
+            for jb = find(blocked).'
+                WT(jb) = ceil(abs(stage1_norm_wait(stream, wt(1), wt(2))));
+            end
+        end
+
+        still = was_flg & ~blocked;
+        if any(still)
+            spc(still) = spc(still) + 1;
+            done = still & (spc > WT);
+            flg(done) = false;
+            spc(done) = 0;
+        end
+
+        while ix_s <= ns && t_samples(ix_s) == ii
+            ix_s = sample_moments(ix_s);
         end
     end
-
-    still = was_flg & ~blocked;
-    if any(still)
-        spc(still) = spc(still) + 1;
-        done = still & (spc > WT);
-        flg(done) = false;
-        spc(done) = 0;
-    end
-
-    while ix_s <= ns && t_samples(ix_s) == ii
-        ix_s = sample_moments(ix_s);
-    end
+    t_base = t_end + 1;
 end
 
 out.sum_r2 = sum_r2;
@@ -87,6 +115,7 @@ out.sum_r4 = sum_r4;
 out.count = cnt;
 out.t_samples = t_samples;
 out.NW = NW;
+out.dir_chunk = dir_chunk;
 
     function ix_next = sample_moments(ix_now)
         if ix_now > ns
